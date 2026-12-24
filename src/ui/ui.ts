@@ -55,7 +55,7 @@ const rules = `<ul class="rules">
   <li><b>Cửa then</b> chỉ rút được từ phía có then, mở rồi thành đường tắt.</li>
   <li><b>Cần gạt</b> mở cửa đá theo thứ tự ký hiệu trên bia. Gạt sai thì tất cả bật lại.</li>
   <li><b>Giếng</b> cần dây thừng. Buộc dây một lần để leo lên xuống và tìm đường thoát dưới hầm. Đặt rìu xuống trước khi leo.</li>
-  <li>Để ý bụi và gió lùa. Có thể đẩy <b>tường giả</b> bằng <kbd>E</kbd>.</li>
+  <li>Để ý bụi, gió lùa và ngọn lửa bị thổi nghiêng. Có thể đẩy <b>tường giả</b> bằng <kbd>E</kbd>.</li>
   <li><b>Đuốc và đèn</b> hao nhiên liệu trong hầm. Củi thêm một ít, dầu làm đầy. Hết sáng vẫn chơi tiếp được.</li>
   <li><b>Gợi ý</b>: nhấn <kbd>H</kbd> để biết hướng, nhấn lần nữa thì đom đóm dẫn đường nhưng được tối đa 2 sao.</li>
 </ul>`;

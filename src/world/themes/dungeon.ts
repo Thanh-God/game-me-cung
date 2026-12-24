@@ -4,6 +4,7 @@ import { DX, DY } from '../../maze/generate';
 import type { LevelPlan } from '../../maze/placement';
 import { createRng, shuffle } from '../../maze/rng';
 import { flameInstances } from '../flames';
+import { brazierSpots } from '../props/relics';
 import { LampPool } from '../LampPool';
 import { BED, MORTAR_CORE, stoneCourses, stoneSlabs } from '../masonry';
 import { buildPlane, buildWalls, wallFaces } from '../MazeMesh';
@@ -64,6 +65,11 @@ export function createDungeon(plan: LevelPlan, scene: THREE.Scene): World {
     flames.push(new THREE.Vector3(f.x + inX * 0.28, 2.13, f.z + inZ * 0.28));
     lamps.push(new THREE.Vector3(f.x + inX * 0.55, 2.35, f.z + inZ * 0.55));
   });
+  // Chậu lửa giữa phòng cháy bằng nhiều ngọn chụm lại.
+  for (const at of brazierSpots(plan)) {
+    for (const [x, z] of [[0, 0], [0.17, 0.09], [-0.15, 0.12], [0.02, -0.18]]) flames.push(new THREE.Vector3(at.x + x, at.y - 0.02, at.z + z));
+    lamps.push(new THREE.Vector3(at.x, 1.9, at.z));
+  }
   const fire = flameInstances(flames, 0.6);
   group.add(stick, cup, plate, fire);
 

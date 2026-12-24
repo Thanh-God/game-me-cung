@@ -10,6 +10,7 @@ import { propParts } from '../models';
 import type { World } from '../themes/theme';
 import { BoltDoor, IronGate, WoodDoor, type Door } from './doors';
 import { LeverPost, SecretWall, SlabDoor } from './mechanisms';
+import { buildRelics, RELIC_SIZE } from './relics';
 import { buildStatues, PLINTH, statueSpots } from './statues';
 import { Shaft, Well } from './well';
 import { DECOR_RADIUS, decorMeshes, placeDecor } from './decor';
@@ -72,6 +73,9 @@ export class Props {
     if (!world.ceiling) {
       this.group.add(buildStatues(plan, world.gateMaterial));
       this.solids.push(...statueSpots(plan).map(({ x, z }): [number, number, number, number] => [x, z, PLINTH, PLINTH]));
+    } else {
+      this.group.add(buildRelics(plan));
+      this.solids.push(...statueSpots(plan).map(({ x, z, kind }): [number, number, number, number] => [x, z, ...RELIC_SIZE[kind]]));
     }
 
     const chipWood = new THREE.MeshStandardMaterial({ color: 0xd9a868, roughness: 0.9, emissive: 0x6a4218, emissiveIntensity: 0.35 });

@@ -108,6 +108,7 @@ export class Game {
       requestAnimationFrame(frame);
       const elapsed = Math.min(MAX_FRAME, Math.max(0, (now - this.lastFrame) / 1000));
       this.lastFrame = now;
+      this.view.keepPace(this.loading || this.screen !== 'playing' ? null : elapsed);
       if (this.loading) return;
       const steps = Math.max(1, Math.ceil(elapsed / MAX_STEP));
       for (let i = 0; i < steps; i++) this.step(elapsed / steps);

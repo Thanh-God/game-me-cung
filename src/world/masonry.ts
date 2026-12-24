@@ -5,6 +5,7 @@ import type { LevelPlan } from '../maze/placement';
 import { createRng, type Rng } from '../maze/rng';
 import { chunked, type Copy } from './chunks';
 import { cornerPosts, wallFaces } from './MazeMesh';
+import { regionTint } from './mood';
 
 const VARIANTS = 5;
 /** Xa hơn mức này thì bóng tối đã nuốt hết chi tiết, chỉ cần lõi tường. */
@@ -117,14 +118,15 @@ export function stoneCourses(plan: LevelPlan, height: number, material: THREE.Me
   const panels = Array.from({ length: VARIANTS }, () => panel(rng, height));
   const posts = Array.from({ length: 3 }, () => post(rng, height));
   const pick = <T>(all: T[]) => all[Math.floor(rng() * all.length)];
-  const tint = () => new THREE.Color().setScalar(0.92 + rng() * 0.16);
+  const region = regionTint(plan);
+  const tint = (x: number, z: number) => region(x, z).multiplyScalar(0.92 + rng() * 0.16);
   const copies: Copy[] = [
     ...wallFaces(plan).map((f) => ({
-      geometry: pick(panels), material, tint: tint(),
+      geometry: pick(panels), material, tint: tint(f.x, f.z),
       matrix: new THREE.Matrix4().makeRotationY(Math.atan2(-DX[f.dir], -DY[f.dir])).setPosition(f.x, 0, f.z),
     })),
     ...cornerPosts(plan).map(([x, z]) => ({
-      geometry: pick(posts), material, tint: tint(),
+      geometry: pick(posts), material, tint: tint(x, z),
       matrix: new THREE.Matrix4().makeRotationY(Math.floor(rng() * 4) * Math.PI / 2).setPosition(x, 0, z),
     })),
   ];
@@ -162,6 +164,7 @@ export function stoneSlabs(plan: LevelPlan, height: number, material: THREE.Mate
   const floors = Array.from({ length: 3 }, () => slabs(rng, below.rows, below.edges, 0.95, -0.004, 0.008, (v) => v.set(v.x, v.z, -v.y)));
   const ceilings = Array.from({ length: 2 }, () => slabs(rng, above.rows, above.edges, 1.3, 0, 0.026, (v) => v.set(v.x, -v.z, v.y)));
   const pick = <T>(all: T[]) => all[Math.floor(rng() * all.length)];
+  const region = regionTint(plan);
   const cells = [
     ...Array.from({ length: maze.size }, (_, c) => [maze.x(c), maze.y(c)]),
     // Thêm một ô ngay ngoài mỗi cửa ra.
@@ -170,7 +173,8 @@ export function stoneSlabs(plan: LevelPlan, height: number, material: THREE.Mate
   return chunked(cells.flatMap(([x, y]): Copy[] => [
     { geometry: pick(floors), color: 0xd9cec0, y: 0 }, { geometry: pick(ceilings), color: 0xa39a92, y: height },
   ].map(({ geometry, color, y: at }) => ({
-    geometry, material, matrix: new THREE.Matrix4().makeTranslation(x * CELL, at, y * CELL), tint: new THREE.Color(color).multiplyScalar(0.94 + rng() * 0.12),
+    geometry, material, matrix: new THREE.Matrix4().makeTranslation(x * CELL, at, y * CELL), 
+    tint: region(x * CELL, y * CELL).multiply(new THREE.Color(color)).multiplyScalar(0.94 + rng() * 0.12),
   }))), CELL * 3, SEE, true);
 }
 

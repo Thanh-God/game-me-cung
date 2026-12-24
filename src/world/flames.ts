@@ -3,6 +3,7 @@ import * as THREE from 'three';
 const vertexShader = /* glsl */ `
   attribute float phase;
   uniform float size;
+  uniform vec2 lean;
   varying vec2 vUv;
   varying float vPhase;
   void main() {
@@ -14,6 +15,8 @@ const vertexShader = /* glsl */ `
     #endif
     vec4 mv = modelViewMatrix * center;
     mv.xy += vec2(position.x, position.y + 0.38) * size;
+    // Gió thổi: ngọn lửa ngả theo hướng lean (x, z trong thế giới), càng lên cao càng nhiều.
+    mv.xyz += (viewMatrix * vec4(lean.x, 0.0, lean.y, 0.0)).xyz * uv.y * uv.y * size;
     gl_Position = projectionMatrix * mv;
   }`;
 
@@ -48,7 +51,7 @@ export type FlameMaterial = THREE.ShaderMaterial;
 export function flameMaterial(size: number): FlameMaterial {
   return new THREE.ShaderMaterial({
     vertexShader, fragmentShader,
-    uniforms: { time: { value: 0 }, size: { value: size }, power: { value: 1 } },
+    uniforms: { time: { value: 0 }, size: { value: size }, power: { value: 1 }, lean: { value: new THREE.Vector2() } },
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   });
 }

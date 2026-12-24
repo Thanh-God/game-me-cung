@@ -90,6 +90,8 @@ export class Torch {
   /** Phần sáng hắt lại lên tay và cán đuốc, vì đèn thật nằm phía trước chúng. */
   private readonly bounce: THREE.MeshStandardMaterial[] = [];
   private shown: number;
+  /** Gió lùa đang thổi ngọn lửa về phía nào. */
+  readonly wind = new THREE.Vector2();
 
   constructor(kind: HeldLight) {
     this.style = STYLES[kind];
@@ -135,6 +137,7 @@ export class Torch {
     for (const { flame } of [this.held, this.viewTorch]) {
       flame.visible = b > 0;
       flame.material.uniforms.time.value = time;
+      flame.material.uniforms.lean.value.copy(this.wind).multiplyScalar(0.85 + 0.25 * Math.sin(time * 6.1));
       flame.material.uniforms.size.value = (flame === this.viewTorch.flame ? this.style.viewFlame : this.style.flame) * (0.35 + 0.65 * b);
       flame.material.uniforms.power.value = (flame === this.viewTorch.flame ? 0.45 : 1) * (0.5 + 0.5 * b);
     }

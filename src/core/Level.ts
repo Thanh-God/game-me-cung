@@ -123,12 +123,14 @@ export class Level {
   /** Gió lùa từ tường giả: nghe rõ dần khi tới gần theo đường đi. */
   get draft() {
     const crack = this.plan.routes.find((r) => r.kind === 'secret');
-    if (!crack || !this.draftMap) return { level: 0, pan: 0 };
+    if (!crack || !this.draftMap) return { level: 0, pan: 0, x: 0, z: 0 };
     const { maze } = this.plan;
     const dx = (maze.x(crack.cell) + DX[crack.dir] / 2) * CELL - this.player.position.x;
     const dz = (maze.y(crack.cell) + DY[crack.dir] / 2) * CELL - this.player.position.z;
     const level = Math.max(0, 1 - this.draftMap[this.cell] / 5) ** 1.5;
-    return { level, pan: (dx * Math.cos(this.rig.yaw) - dz * Math.sin(this.rig.yaw)) / Math.max(1, Math.hypot(dx, dz)) };
+    const away = Math.max(1, Math.hypot(dx, dz));
+    // `x`, `z`: hướng gió thổi, từ khe tường ra phía người chơi.
+    return { level, pan: (dx * Math.cos(this.rig.yaw) - dz * Math.sin(this.rig.yaw)) / away, x: (-dx / away) * level, z: (-dz / away) * level };
   }
 
   setShadows(size: number) {
@@ -284,6 +286,8 @@ export class Level {
     this.creatures.glow(this.fuel ? dark : this.night);
     this.creatures.update(this.time, dt, player.position, this.cell, this.running, dark, this.night);
     this.torch.viewModel.visible = rig.firstPerson;
+    const { draft } = this;
+    this.torch.wind.set(draft.x, draft.z).multiplyScalar(0.7);
     this.torch.update(this.time, dt, brightness, swing);
     this.showTool(dt, swing);
     this.placeTorchLight(this.torch.light);

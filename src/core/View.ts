@@ -4,6 +4,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { CAMERA, type QualityId } from '../config';
+import { Pace } from './Pace';
 
 const QUALITY: Record<QualityId, { pixelRatio: number; shadows: number; bloom: boolean }> = {
   low: { pixelRatio: 1, shadows: 0, bloom: false },
@@ -29,6 +30,7 @@ export class View {
   private readonly bloom: UnrealBloomPass;
   private quality = QUALITY.high;
   private menuOffset = false;
+  private readonly pace = new Pace();
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -46,10 +48,17 @@ export class View {
   }
 
   setQuality(id: QualityId) {
+    if (this.quality !== QUALITY[id]) this.pace.reset();
     this.quality = QUALITY[id];
     // Không giữ lại cảnh cũ khi thôi dùng hậu kỳ.
     if (!this.quality.bloom) this.renderPass.scene = new THREE.Scene();
     this.resize();
+  }
+
+  /** Báo nhịp khung hình lúc đang chơi; `null` khi vừa tải màn hoặc tạm dừng. Mức Cao luôn giữ đủ nét. */
+  keepPace(seconds: number | null) {
+    if (seconds === null || document.hidden) this.pace.skip();
+    else if (!this.quality.bloom && this.pace.frame(seconds)) this.resize();
   }
 
   get shadowSize() { return this.quality.shadows; }
@@ -68,7 +77,7 @@ export class View {
   private resize() {
     const w = Math.max(1, window.innerWidth);
     const h = Math.max(1, window.innerHeight);
-    const ratio = Math.min(window.devicePixelRatio, this.quality.pixelRatio);
+    const ratio = Math.min(window.devicePixelRatio, this.quality.pixelRatio) * this.pace.scale;
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(ratio);
