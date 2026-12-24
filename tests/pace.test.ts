@@ -16,9 +16,36 @@ describe('tự chỉnh độ nét', () => {
 
   it('trễ kéo dài thì hạ từng nấc và có đáy', () => {
     const pace = new Pace();
-    expect(run(pace, 30, 1)).toBe(0);
-    expect(run(pace, 30, 30)).toBe(2);
+    // Máy yếu: bớt nét thì nhanh hơn, nhưng vẫn trễ.
+    const weak = (seconds: number) => {
+      let changes = 0;
+      for (let t = 0; t < seconds; t += 0.04 * pace.scale) if (pace.frame(0.04 * pace.scale)) changes++;
+      return changes;
+    };
+    expect(weak(1)).toBe(0);
+    expect(weak(30)).toBe(2);
     expect(pace.scale).toBeGreaterThan(0.7);
+    expect(pace.scale).toBeLessThan(0.8);
+    expect(weak(300)).toBe(0);
+  });
+
+  it('giảm nét không giúp nhanh hơn thì trả lại đủ nét và thôi thử', () => {
+    const pace = new Pace();
+    run(pace, 33.3, 15);
+    expect(pace.scale).toBe(1);
+    expect(run(pace, 33.3, 600)).toBe(0);
+  });
+
+  it('sau khi thôi thử, trễ hơn hẳn hoặc từng mượt lại thì vẫn được giảm nét', () => {
+    const worse = new Pace();
+    run(worse, 33.3, 15);
+    run(worse, 50, 5);
+    expect(worse.scale).toBeLessThan(1);
+    const back = new Pace();
+    run(back, 33.3, 15);
+    run(back, 16.7, 2);
+    run(back, 33.3, 3);
+    expect(back.scale).toBeLessThan(1);
   });
 
   it('mượt trở lại thì nâng lên, nâng hỏng thì lần sau chờ lâu hơn', () => {
