@@ -126,18 +126,18 @@ it('hành trình giữ thời gian nhanh nhất và số sao cao nhất', () => 
   expect(s.loadJourney()).toEqual({ a: { keys: { seconds: 80, stars: 3 } } });
 });
 
-/** Ổ đĩa mà lần đọc thứ `bad` (tính từ 0, sau khi gọi `arm`) bị lỗi, các lần khác bình thường. */
-function flaky(bad: number) {
+/** Ổ đĩa có `length` lần đọc liền nhau bị lỗi, từ lần thứ `bad` (tính từ 0, sau khi gọi `arm`); các lần khác bình thường. */
+function flaky(bad: number, length: number) {
   const disk = backing();
   let count = -Infinity;
   return {
     disk, arm: () => { count = 0; },
-    store: { setItem: disk.setItem, getItem: (key: string) => { if (count++ === bad) throw new Error(); return disk.getItem(key); } },
+    store: { setItem: disk.setItem, getItem: (key: string) => { const n = count++; if (n >= bad && n < bad + length) throw new Error(); return disk.getItem(key); } },
   };
 }
 
-it.each([0, 1, 2, 3])('đọc lỗi thoáng qua ở lần thứ %i không làm mất tiến trình hay kỷ lục cũ', bad => {
-  const { disk, arm, store } = flaky(bad);
+it.each([0, 1, 2, 3].flatMap(bad => [1, 2, 3].map(length => [bad, length])))('đọc lỗi từ lần thứ %i, liền %i lần, không làm mất tiến trình hay kỷ lục cũ', (bad, length) => {
+  const { disk, arm, store } = flaky(bad, length);
   const old = createStorage(disk);
   old.submitLevel('kho-cui', 'keys', best);
   old.submitLevel('kho-cui', 'axe', best);
@@ -158,4 +158,17 @@ it.each([0, 1, 2, 3])('đọc lỗi thoáng qua ở lần thứ %i không làm m
   s.getRecord('garden', 'easy');
   s.getRecord('garden', 'easy');
   expect(createStorage(disk).getRecord('garden', 'easy')).toEqual({ seconds: 20, stars: 3 });
+});
+
+it('đọc cài đặt lỗi một lần lúc mở game thì không quay về mặc định', () => {
+  const { disk, arm, store } = flaky(0, 1);
+  const mine = { ...DEFAULT_SETTINGS, theme: 'garden', view: 'first', sensitivity: 1.7 } as const;
+  createStorage(disk).saveSettings(mine);
+  const s = createStorage(store);
+  arm();
+  const loaded = s.loadSettings();
+  expect(loaded).toEqual(mine);
+  // Chỉnh một mục thì các mục khác còn nguyên.
+  s.saveSettings({ ...loaded, volume: 0.1 });
+  expect(createStorage(disk).loadSettings()).toEqual({ ...mine, volume: 0.1 });
 });

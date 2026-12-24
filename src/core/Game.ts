@@ -187,6 +187,8 @@ export class Game {
       this.input.enabled = this.screen === 'playing';
       this.input.takeLook();
     }
+    // Leo dây diễn ra tức thời trên màn hình nhưng vẫn tốn thời gian như trong mốc sao.
+    this.seconds += WELL.climbSeconds;
     const { level } = this;
     level.rig.calm = this.settings.motion === 'calm';
     this.pressed = false;
@@ -455,6 +457,8 @@ export class Game {
         void this.climb();
         return null;
       } else sound.play('locked');
+      // Vừa làm xong thì lời nhắc cũ không còn đúng.
+      return objectives.actionAt(level.stance)?.prompt ?? null;
     }
     return action?.prompt ?? null;
   }

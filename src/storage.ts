@@ -56,7 +56,11 @@ export function createStorage(store?: Store | null): Storage {
   /** `undefined` nghĩa là không đọc được, khác với chưa có dữ liệu. */
   function readDisk(key: string): string | null | undefined {
     if (!disk) return undefined;
-    try { return disk.getItem(prefix + key); } catch { return undefined; }
+    // Lỗi có thể chỉ thoáng qua, nên thử lại một lần.
+    for (let tries = 0; tries < 2; tries++) {
+      try { return disk.getItem(prefix + key); } catch { /* Bị chặn đọc. */ }
+    }
+    return undefined;
   }
   function parse(raw: string | null | undefined): unknown {
     try { return raw ? JSON.parse(raw) : null; } catch { return null; }

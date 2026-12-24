@@ -56,7 +56,7 @@ export const OIL_EVERY = 5;
 /** Công cụ: hệ số tốc độ khi mang đồ nặng, số nhát rìu để phá cửa, giây mỗi nhát, tầm nghe tiếng chém, và khoảng từ tâm ô tới gốc cây cắm rìu. */
 export const TOOLS = { heavy: 0.85, chops: 5, chopSeconds: 0.75, noise: 15, offset: 1.3 };
 
-/** Giếng: nửa bề rộng thành giếng, tầm với tới dây, và số giây leo tính vào thời gian chuẩn. */
+/** Giếng: nửa bề rộng thành giếng, tầm với tới dây, và số giây mỗi lần leo, tính vào cả đồng hồ lẫn thời gian chuẩn. */
 export const WELL = { radius: 0.95, reach: 2.2, climbSeconds: 3 };
 
 /**

@@ -1,5 +1,8 @@
 const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space', 'KeyE', 'KeyQ', 'KeyF', 'KeyH']);
 
+/** Phím phải giữ để có tác dụng. */
+const HOLD_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight']);
+
 /** Bước chuột lớn hơn mức này trong một sự kiện là số giả của trình duyệt. */
 const MAX_JUMP = 250;
 /** Khi phải giữ và kéo chuột thì quãng kéo ngắn, nên xoay nhanh hơn. */
@@ -35,6 +38,9 @@ export class Input {
       if (!e.repeat) {
         this.down.add(e.code);
         events.onKey(e.code);
+      } else if (this.enabled && HOLD_KEYS.has(e.code)) {
+        // Phím được giữ từ trước khi tạm dừng: vẫn tính là đang giữ.
+        this.down.add(e.code);
       }
     });
     window.addEventListener('keyup', (e) => this.down.delete(e.code));
