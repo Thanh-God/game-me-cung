@@ -6,7 +6,7 @@ import { DX, DY, Maze } from '../src/maze/generate';
 import { distancesFrom, shortestTour } from '../src/maze/path';
 import { createLevel, type LevelPlan } from '../src/maze/placement';
 import type { Bolt } from '../src/maze/rooms';
-import { keyTour } from '../src/maze/solver';
+import { carryTour, keyTour, orderedTour } from '../src/maze/solver';
 import { checkLevels } from './levelRules';
 
 checkLevels(LEVELS.slice(0, 4).map((l) => [l.id, l]));
@@ -237,6 +237,24 @@ describe('thời gian chuẩn khi có cửa then', () => {
       const best = keyTour(maze, bolts, start, keys, end);
       expect(keyTour(maze, [], start, keys, end)).toBe(plain);
       expect(best).toBeLessThanOrEqual(plain);
+      if (best < plain) faster++;
+    }
+    expect(faster).toBeGreaterThan(0);
+  });
+
+  it('đi theo thứ tự cũng tận dụng được đường tắt đã mở ở chặng trước', () => {
+    const spec = LEVELS.find((l) => l.id === 'hanh-lang-gio')!;
+    let faster = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const { maze, bolts, start, levers, routes } = createLevel(seed, spec);
+      const slab = routes.find((r) => r.kind === 'levers')!;
+      const stops = [slab.cell, ...levers.map((l) => l.cell), slab.cell];
+      const plain = stops.reduce((sum, c, i) => sum + distancesFrom(maze, i ? stops[i - 1] : start)[c], 0);
+      const best = orderedTour(maze, bolts, start, stops);
+      expect(orderedTour(maze, [], start, stops)).toBe(plain);
+      expect(best).toBeLessThanOrEqual(plain);
+      const two = carryTour(maze, bolts, start, stops[0], stops[1], 1);
+      expect(orderedTour(maze, bolts, start, stops.slice(0, 2))).toBe(two.empty + two.loaded);
       if (best < plain) faster++;
     }
     expect(faster).toBeGreaterThan(0);

@@ -35,4 +35,13 @@ describe('tự chỉnh độ nét', () => {
     expect(run(pace, 16.7, 20)).toBe(0);
     expect(run(pace, 16.7, 20)).toBe(1);
   });
+
+  it('mức nét đã trụ được lâu thì lần trễ sau không bị tính là nâng hỏng', () => {
+    const pace = new Pace();
+    run(pace, 30, 3);
+    run(pace, 16.7, 20);
+    run(pace, 20, 30);
+    run(pace, 30, 3);
+    expect(run(pace, 16.7, 20)).toBe(1);
+  });
 });

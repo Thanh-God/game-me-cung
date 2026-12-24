@@ -10,11 +10,11 @@ const BOLT_COST = 1;
  * `stops` điểm tiếp theo phải ghé đủ, rồi tới hai phía của từng cửa then.
  * Trả về số ô ít nhất tới từng trạng thái (điểm, cửa đã mở, điểm đã ghé).
  */
-function explore(maze: Maze, bolts: Bolt[], from: number, stops: number[], end: number, opened = 0) {
+function explore(maze: Maze, bolts: Bolt[], from: number, stops: number[], end: number, opened = 0, steps = (p: number) => distancesFrom(maze, p)) {
   const points = [from, ...stops, end, ...bolts.flatMap((b) => [b.cell, maze.neighbor(b.cell, b.dir)])];
   const n = points.length;
   const near = points.map((p) => {
-    const d = distancesFrom(maze, p);
+    const d = steps(p);
     return points.map((q) => d[q]);
   });
   const doors = 1 << bolts.length;
@@ -49,6 +49,29 @@ const shortest = (list: number[]) => Math.min(...list.filter((d) => d >= 0));
 /** Số ô ít nhất để gom đủ `keys` rồi tới `end`, được dùng cửa then. */
 export const keyTour = (maze: Maze, bolts: Bolt[], start: number, keys: number[], end: number) =>
   shortest(explore(maze, bolts, start, keys, end));
+
+/** Số ô ít nhất để đi qua `stops` theo đúng thứ tự; cửa đã mở ở chặng trước vẫn mở ở chặng sau. */
+export function orderedTour(maze: Maze, bolts: Bolt[], start: number, stops: number[]) {
+  const known = new Map<number, Int32Array>();
+  const steps = (p: number) => {
+    let d = known.get(p);
+    if (!d) known.set(p, d = distancesFrom(maze, p));
+    return d;
+  };
+  let costs = new Map([[0, 0]]);
+  let from = start;
+  for (const stop of stops) {
+    const next = new Map<number, number>();
+    for (const [opened, cost] of costs) {
+      explore(maze, bolts, from, [], stop, opened, steps).forEach((d, open) => {
+        if (d >= 0) next.set(open, Math.min(next.get(open) ?? Infinity, cost + d));
+      });
+    }
+    costs = next;
+    from = stop;
+  }
+  return Math.min(...costs.values());
+}
 
 /** Đường nhanh nhất lấy đồ ở `tool` rồi mang tới `end`; `slow` là số lần chậm hơn khi mang đồ. */
 export function carryTour(maze: Maze, bolts: Bolt[], start: number, tool: number, end: number, slow: number) {

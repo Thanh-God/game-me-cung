@@ -33,9 +33,9 @@ Chơi tự do: độ khó Vừa và Khó thêm cần gạt trong hầm ngục, t
 
 ## Hình ảnh
 
-- Tia sáng rọi từ miệng giếng, bụi trong nắng, mạng nhện, rêu và dây leo trong hầm.
-- Tượng đá và đài nước làm mốc trong vườn.
-- Đo lại tốc độ sau mỗi phần; bóng đổ và số lượt vẽ là hai thứ tốn nhất.
+- Đã có: tia sáng rọi từ miệng giếng; tượng thú trong vườn; mỗi phòng trong hầm một mốc (chậu lửa, cột gãy, quan tài đá, bàn thờ) và một sắc đá riêng; lửa đuốc ngả theo gió gần tường giả.
+- Đã có: mức Thấp và Vừa tự hạ độ nét khi khung hình bị trễ, mượt lại thì nâng lên; mức Cao luôn giữ đủ nét.
+- Chưa làm: dây leo trong hầm, đài nước trong vườn.
 
 ## Không làm
 

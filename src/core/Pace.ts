@@ -16,6 +16,7 @@ export class Pace {
   /** Phải mượt chừng này giây mới thử nâng lại; mỗi lần thử hỏng thì chờ gấp đôi. */
   private wait = FIRST_WAIT;
   private trying = false;
+  private sinceTry = 0;
 
   get scale() { return SCALES[this.step]; }
 
@@ -39,6 +40,8 @@ export class Pace {
     // Lấy trung vị để một cú giật lẻ không làm mờ hình.
     const typical = this.frames.sort((a, b) => a - b)[WINDOW >> 1];
     this.frames = [];
+    // Mức nét mới trụ được một lúc thì coi như nâng thành công.
+    if (this.trying && (this.sinceTry += typical * WINDOW) > FIRST_WAIT) this.trying = false;
     if (typical > SLOW) {
       this.smoothFor = 0;
       if (++this.slowWindows < 2 || this.step === SCALES.length - 1) return false;
@@ -52,9 +55,10 @@ export class Pace {
     this.smoothFor = typical < SMOOTH ? this.smoothFor + typical * WINDOW : 0;
     if (this.smoothFor < this.wait) return false;
     this.smoothFor = 0;
-    if (!this.step) { this.trying = false; return false; }
+    if (!this.step) return false;
     this.step--;
     this.trying = true;
+    this.sinceTry = 0;
     return true;
   }
 }

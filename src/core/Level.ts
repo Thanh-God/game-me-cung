@@ -53,7 +53,7 @@ export class Level {
   private time = 0;
 
   /** Số ô đường đi từ tường giả tới từng ô, để tính tiếng gió; null nếu màn không có. */
-  private readonly draftMap: Int32Array | null;
+  private draftMap: Int32Array | null = null;
 
   /** `sky`: màu trời trên miệng giếng khi đây là hầm dưới giếng. */
   constructor(readonly stage: Stage, camera: THREE.PerspectiveCamera, view: ViewMode, sky = new THREE.Color(0xcfe6ff)) {
@@ -73,8 +73,7 @@ export class Level {
     const rope = stage.underground ? { x: (maze.x(start) + DX[side] * 0.2) * CELL, z: (maze.y(start) + DY[side] * 0.2) * CELL, sky } : null;
     this.objectives = new Objectives(this.plan, rope);
     this.props = new Props(this.plan, this.world, this.objectives, rope);
-    const crack = this.plan.routes.find((r) => r.kind === 'secret');
-    this.draftMap = crack ? distancesFrom(maze, crack.cell) : null;
+    this.mapDraft();
     if (spec.hour !== undefined) this.time = DAY.seconds * (((spec.hour - DAY.startHour + 24) % 24) / 24);
     this.motes = dungeon ? new Motes(90, 0xffa060, 0.035, 0.5) : new Motes(70, 0xfff2b0, 0.05, 0.6);
     this.creatures = (dungeon ? dungeonCreatures : gardenCreatures)(this.plan, this.world.wallHeight);
@@ -118,6 +117,12 @@ export class Level {
     if (!well) return;
     this.player.position.set(maze.x(well.cell) * CELL, 0, maze.y(well.cell) * CELL + 1.7);
     this.rig.yaw = this.player.heading = Math.PI;
+  }
+
+  /** Mở cửa then làm đổi đường đi nên phải đo lại. */
+  private mapDraft() {
+    const crack = this.plan.routes.find((r) => r.kind === 'secret');
+    if (crack) this.draftMap = distancesFrom(this.plan.maze, crack.cell);
   }
 
   /** Gió lùa từ tường giả: nghe rõ dần khi tới gần theo đường đi. */
@@ -271,6 +276,7 @@ export class Level {
       if (this.plan.maze.neighbor(cell, dir) < 0) continue;
       this.plan.maze.carve(cell, dir);
       this.creatures.remap();
+      this.mapDraft();
     }
 
     const swing = player.travelled * 2.5;

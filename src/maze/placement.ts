@@ -4,7 +4,7 @@ import { DX, DY, generateMaze, type Maze } from './generate';
 import { distancesFrom, pathBetween, shortestTour } from './path';
 import { createRng, randInt, shuffle, type Rng } from './rng';
 import { addLoops, carveRooms, placeBolts, roomCells, type Bolt, type Room } from './rooms';
-import { carryTour, keyTour } from './solver';
+import { carryTour, keyTour, orderedTour } from './solver';
 
 export type FuelKind = keyof typeof FUEL;
 
@@ -184,6 +184,9 @@ function build(seed: number, rng: Rng, spec: LevelSpec, anywhere: boolean): Leve
   if (bolts.length) {
     // Đường tắt làm đổi lộ trình nhanh nhất, nên tính lại thời gian chuẩn.
     if (gate) gate.seconds = walk(keyTour(maze, bolts, start, keys, gate.cell));
+    if (slab) slab.seconds = walk(orderedTour(maze, bolts, start, [slab.cell, ...levers.map((l) => l.cell), slab.cell]));
+    if (crack) crack.seconds = walk(orderedTour(maze, bolts, start, [crack.cell]));
+    if (well) well.seconds = walk(orderedTour(maze, bolts, start, [tools.find((t) => t.kind === 'rope')!.cell, well.cell]));
     if (door) {
       const { empty, loaded } = carryTour(maze, bolts, start, tools.find((t) => t.kind === 'axe')!.cell, door.cell, 1 / TOOLS.heavy);
       door.seconds = axeSeconds(empty, loaded);

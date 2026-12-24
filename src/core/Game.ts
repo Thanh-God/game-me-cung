@@ -197,8 +197,12 @@ export class Game {
     this.sound.startAmbience(level.theme);
     const { underground } = level.stage;
     this.ui.intro(level.theme, underground ? 'Đáy giếng' : 'Trở lại vườn',
-      underground ? 'Tìm lối ra dưới này. Đèn lồng đang hao dầu, dây vẫn ở đây nếu muốn leo lên.' : 'Dây vẫn buộc ở giếng.');
+      !underground ? 'Dây vẫn buộc ở giếng.'
+        : level.fuel?.lit ? 'Tìm lối ra dưới này. Đèn lồng đang hao dầu, dây vẫn ở đây nếu muốn leo lên.'
+          : 'Đèn lồng đã cạn. Hãy tìm củi hoặc dầu đang phát sáng.');
+    this.updateHud(null);
     if (this.pauseAfterLoad || document.hidden) this.pause();
+    this.pauseAfterLoad = false;
   }
 
   private showDragHint() {
@@ -345,6 +349,9 @@ export class Game {
     if (!level.objectives.held || level.player.swing < 1) return;
     const { x, z } = level.dropSpot();
     level.objectives.drop(x, z);
+    // Đang được dẫn tới chỗ dùng công cụ thì lời dẫn không còn đúng.
+    level.lead([]);
+    this.hintUntil = 0;
     this.sound.play('drop');
   }
 

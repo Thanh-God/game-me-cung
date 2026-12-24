@@ -121,7 +121,7 @@ export class LeverPost {
   readonly group = new THREE.Group();
   private readonly handle = new THREE.Group();
   private readonly carving: Carving;
-  private angle = -0.7;
+  private angle = 0.25;
 
   constructor(readonly lever: Lever, at: { x: number; z: number }, stone: THREE.Material) {
     this.group.position.set(at.x, 0, at.z);
@@ -137,16 +137,16 @@ export class LeverPost {
     this.carving = new Carving(lever.symbol, 0.36);
     this.carving.mesh.position.set(0, 1.42, -0.055);
     this.group.add(this.carving.mesh, mesh(new THREE.BoxGeometry(0.2, 0.06, 0.26), iron, 0, 0.84, 0));
-    this.handle.position.set(0, 0.84, 0);
-    this.handle.add(mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.46, 8), iron, 0, 0.23), mesh(new THREE.SphereGeometry(0.05, 14, 10), brass, 0, 0.48));
+    this.handle.position.set(0, 0.86, 0.04);
+    this.handle.add(mesh(new THREE.CylinderGeometry(0.024, 0.03, 0.34, 10), iron, 0, 0.17), mesh(new THREE.SphereGeometry(0.06, 16, 12), brass, 0, 0.37));
     this.group.add(this.handle);
   }
 
   /** Gạt sai: cần chúi xuống rồi tự bật lên. */
-  nudge() { this.angle = 0.75; }
+  nudge() { this.angle = 1; }
 
   update(dt: number, down: boolean) {
-    this.angle += ((down ? 0.95 : -0.55) - this.angle) * (1 - Math.exp(-dt * (down ? 9 : 5)));
+    this.angle += ((down ? 1.3 : 0.25) - this.angle) * (1 - Math.exp(-dt * (down ? 9 : 5)));
     this.handle.rotation.x = this.angle;
     this.carving.update(dt, down);
   }
