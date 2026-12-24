@@ -4,6 +4,7 @@ import { CELL, HINT, THEME_LABELS, WELL, type ThemeId } from '../config';
 import type { ResultState, Screen, Settings, Sound, Storage, Ui, UiCallbacks } from '../contracts';
 import { LEVELS } from '../levels';
 import { hundredths, starsFor, type Route } from '../maze/placement';
+import { Hints } from './Hints';
 import { Input } from './Input';
 import { Level } from './Level';
 import { freeStage, journeyStage, wellStage, type Stage } from './stage';
@@ -60,10 +61,7 @@ export class Game {
   private wasNight = false;
   private dragHint: 'none' | 'pending' | 'shown' = 'none';
   private pauseAfterLoad = false;
-  /** Đã nhờ đom đóm dẫn đường trong ván này. */
-  private hinted = false;
-  /** Nhấn H lần nữa trước mốc này thì được gợi ý mạnh. */
-  private hintUntil = 0;
+  private hints = new Hints();
   /** Lần cuối có tiến triển; Infinity khi đã nhắc phím H. */
   private lastProgress = 0;
 
@@ -192,7 +190,7 @@ export class Game {
     const { level } = this;
     level.rig.calm = this.settings.motion === 'calm';
     this.pressed = false;
-    this.hintUntil = 0;
+    this.hints.forget();
     this.minimapClock = 0;
     this.lastStep = level.player.travelled;
     this.lastProgress = this.seconds;
@@ -224,7 +222,7 @@ export class Game {
     this.input.reset();
     this.pressed = false;
     // Lời nhắc biến mất khi tạm dừng, nên lần nhấn H sau lại là gợi ý nhẹ.
-    this.hintUntil = 0;
+    this.hints.forget();
     this.lastFrame = performance.now();
     this.view.setMenuOffset(screen === 'menu');
     this.ui.show(screen);
@@ -266,8 +264,8 @@ export class Game {
     this.pauseAfterLoad = false;
     await this.load(() => new Level(stage, this.view.camera, this.settings.view));
     this.level.rig.calm = this.settings.motion === 'calm';
-    this.hinted = false;
-    this.hintUntil = this.lastProgress = 0;
+    this.hints = new Hints();
+    this.lastProgress = 0;
     this.seconds = this.lastStep = this.minimapClock = 0;
     this.lockedToast = 0;
     this.torchWasLit = true;
@@ -358,7 +356,7 @@ export class Game {
     level.objectives.drop(x, z);
     // Đang được dẫn tới chỗ dùng công cụ thì lời dẫn không còn đúng.
     level.lead([]);
-    this.hintUntil = 0;
+    this.hints.forget();
     this.sound.play('drop');
   }
 
@@ -366,7 +364,7 @@ export class Game {
   private progressed() {
     this.lastProgress = this.seconds;
     // Lần nhấn H sau là hỏi về mục tiêu mới, nên lại bắt đầu từ gợi ý nhẹ.
-    this.hintUntil = 0;
+    this.hints.forget();
     this.level.lead([]);
   }
 
@@ -384,14 +382,12 @@ export class Game {
     if (!guide) return;
     sound.play('hint');
     this.lastProgress = this.seconds;
-    if (guide.path.length > 1 && (this.hinted || this.seconds < this.hintUntil)) {
-      ui.toast(`Đi theo đom đóm, ${this.toward(guide.path[1])}${this.hinted ? '' : `. Ván này được tối đa ${HINT.maxStars} sao`}`, 4);
-      this.hinted = true;
-      this.hintUntil = 0;
+    const { lead, warn } = this.hints.ask(this.seconds, guide.path.length > 1);
+    if (lead) {
+      ui.toast(`Đi theo đom đóm, ${this.toward(guide.path[1])}${warn ? `. Ván này được tối đa ${HINT.maxStars} sao` : ''}`, 4);
       level.lead(guide.path);
       return;
     }
-    this.hintUntil = this.seconds + HINT.again;
     const goal = guide.path[guide.path.length - 1];
     const steps = guide.path.length - 1;
     if (steps === 0) return ui.toast(`${guide.what}: ngay gần đây`, 4);
@@ -544,9 +540,8 @@ export class Game {
     const route = this.level.stage.underground && well
       ? { kind: 'rope' as const, seconds: well.seconds + WELL.climbSeconds + exit.seconds } : exit;
     const seconds = Math.max(1, hundredths(this.seconds)) / 100;
-    const earned = starsFor(seconds, route.seconds);
-    const result = { seconds, stars: this.hinted && earned > HINT.maxStars ? HINT.maxStars : earned };
-    const common = { ...result, hinted: this.hinted, parSeconds: route.seconds, route: route.kind, theme, difficulty };
+    const result = { seconds, stars: this.hints.cap(starsFor(seconds, route.seconds)) };
+    const common = { ...result, hinted: this.hints.used, parSeconds: route.seconds, route: route.kind, theme, difficulty };
     if (!levelId) {
       const newRecord = this.storage.submit(theme, difficulty, result);
       return { ...common, newRecord, best: this.storage.getRecord(theme, difficulty) ?? result, journey: null };

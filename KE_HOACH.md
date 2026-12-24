@@ -11,7 +11,7 @@ Mục tiêu: thêm ba cách thoát còn thiếu, giếng dẫn xuống bản đ�
 | Lối bí mật | Tìm bức tường giả trên biên rồi đẩy | Gió rít, bụi bay ra từ khe, vết xước trên nền, lửa đuốc ngả đi | Ngắn nhất nhưng game không chỉ dẫn |
 
 - Giếng: leo lên xuống bao nhiêu lần cũng được, dây ở lại đó. Đang cầm rìu thì phải đặt xuống mới leo.
-- Mê cung phía trên đứng yên trong lúc ở dưới hầm; đồng hồ tính chung, số sao so với tổng thời gian chuẩn của cả hai bản đồ.
+- Mê cung phía trên đứng yên trong lúc ở dưới hầm; đồng hồ tính chung và mỗi lần leo dây tốn 3 giây, số sao so với tổng thời gian chuẩn của cả hai bản đồ.
 - Xuống hầm vẫn cầm đèn lồng nhưng đèn hao dầu; dưới hầm có củi và dầu.
 - Thoát từ dưới hầm tính là cách thoát "Đáy giếng" của màn.
 - Mọi ô vẫn luôn thông nhau dù chưa mở gì, nên không thể bị kẹt.
@@ -37,6 +37,10 @@ Chơi tự do: độ khó Vừa và Khó thêm cần gạt trong hầm ngục, t
 - Đã có: mức Thấp và Vừa tự hạ độ nét khi khung hình bị trễ, mượt lại thì nâng lên; mức Cao luôn giữ đủ nét.
 - Đã có: dây leo rủ trên tường hầm, rậm nhất ở khu đá xanh rêu; đài phun nước ở phòng trống đầu tiên của mỗi vườn.
 - Đã có: tiếng nước chảy, to dần khi tới gần đài, lệch trái phải theo hướng nhìn và bị hàng rào cản bớt.
+
+## Bot thử game
+
+`scripts/thu-game.js` tự chơi trên trang dev (mở với `?mute`): `kiemTra()` thử lại các lỗi từng gặp, `diMan(0)` tới `diMan(7)` thoát từng màn bằng mọi lối. Cách gọi ghi ở đầu file.
 
 ## Không làm
 
