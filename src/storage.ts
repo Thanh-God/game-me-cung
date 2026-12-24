@@ -61,13 +61,11 @@ export function createStorage(store?: Store | null): Storage {
   function parse(raw: string | null | undefined): unknown {
     try { return raw ? JSON.parse(raw) : null; } catch { return null; }
   }
-  /** Bản trên đĩa và bản tạm trong bộ nhớ; cả hai cùng có khi trình duyệt vừa cho lưu lại. */
-  const copies = (key: string) => [parse(readDisk(key)), parse(memory.get(key))];
   const read = (key: string) => parse(memory.get(key) ?? readDisk(key));
-  function save(key: string, data: Settings | GameRecord | Journey) {
+  /** `readable`: vừa đọc được bản cũ. Không đọc được thì đừng ghi đè lên nó, chỉ giữ tạm trong bộ nhớ. */
+  function save(key: string, data: Settings | GameRecord | Journey, readable = readDisk(key) !== undefined) {
     const raw = JSON.stringify(data);
-    // Không đọc được bản cũ thì cũng đừng ghi đè lên nó.
-    if (disk && readDisk(key) !== undefined) {
+    if (disk && readable) {
       try {
         disk.setItem(prefix + key, raw);
         memory.delete(key);
@@ -77,14 +75,24 @@ export function createStorage(store?: Store | null): Storage {
     memory.set(key, raw);
   }
   const valid = (t: ThemeId, d: DifficultyId) => themes.includes(t) && difficulties.includes(d);
-  function getRecord(t: ThemeId, d: DifficultyId) {
-    if (!valid(t, d)) return null;
-    const [a, b] = copies(t + '.' + d).map(record);
-    return a && b ? (b.seconds < a.seconds ? b : a) : a ?? b;
+  /**
+   * Gộp bản trên đĩa với bản tạm trong bộ nhớ. `readable` phải là của chính lần đọc này:
+   * đọc lại lần nữa để hỏi thì có thể nhận câu trả lời khác và ghi đè mất dữ liệu cũ.
+   */
+  function load<T extends GameRecord | Journey | null>(key: string, merge: (copies: unknown[]) => T) {
+    const raw = readDisk(key), readable = raw !== undefined;
+    const data = merge([parse(raw), parse(memory.get(key))]);
+    // Trình duyệt đã cho đọc lại thì thử chuyển luôn bản tạm xuống đĩa.
+    if (data && readable && memory.has(key)) save(key, data, readable);
+    return { data, readable };
   }
-  function loadJourney(): Journey {
+  const loadRecord = (t: ThemeId, d: DifficultyId) => load(t + '.' + d, copies => {
+    const [a, b] = copies.map(record);
+    return a && b ? (b.seconds < a.seconds ? b : a) : a ?? b;
+  });
+  const loadRoutes = () => load('journey', copies => {
     const journey: Journey = Object.create(null);
-    for (const data of copies('journey')) {
+    for (const data of copies) {
       if (!isObject(data)) continue;
       for (const [id, routes] of Object.entries(data)) {
         if (!isObject(routes)) continue;
@@ -95,30 +103,28 @@ export function createStorage(store?: Store | null): Storage {
       }
     }
     return journey;
-  }
+  });
   return {
-    loadJourney,
+    loadJourney: () => loadRoutes().data,
     submitLevel(id, route, value) {
       const next = record(value);
       if (typeof id !== 'string' || !isRoute(route) || !next) return false;
-      const journey = loadJourney();
+      const { data: journey, readable } = loadRoutes();
       const routes = journey[id] ??= {};
       const old = routes[route];
       routes[route] = better(old, next);
-      save('journey', journey);
+      save('journey', journey, readable);
       return next.seconds < (old?.seconds ?? Infinity);
     },
     loadSettings: () => validate(read('settings')),
     saveSettings: s => save('settings', validate(s)),
-    getRecord,
+    getRecord: (t, d) => valid(t, d) ? loadRecord(t, d).data : null,
     submit(t, d, value) {
       const next = record(value);
       if (!valid(t, d) || !next) return false;
-      const key = t + '.' + d, old = getRecord(t, d);
+      const { data: old, readable } = loadRecord(t, d);
       const improved = next.seconds < (old?.seconds ?? Infinity);
-      if (improved) save(key, next);
-      // Kỷ lục cũ còn nằm tạm trong bộ nhớ thì nhân dịp này thử ghi xuống đĩa.
-      else if (old && memory.has(key)) save(key, old);
+      if (improved) save(t + '.' + d, next, readable);
       return improved;
     },
   };

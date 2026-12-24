@@ -125,3 +125,37 @@ it('hành trình giữ thời gian nhanh nhất và số sao cao nhất', () => 
   expect(s.submitLevel('a', 'keys', { seconds: 90, stars: 3 })).toBe(false);
   expect(s.loadJourney()).toEqual({ a: { keys: { seconds: 80, stars: 3 } } });
 });
+
+/** Ổ đĩa mà lần đọc thứ `bad` (tính từ 0, sau khi gọi `arm`) bị lỗi, các lần khác bình thường. */
+function flaky(bad: number) {
+  const disk = backing();
+  let count = -Infinity;
+  return {
+    disk, arm: () => { count = 0; },
+    store: { setItem: disk.setItem, getItem: (key: string) => { if (count++ === bad) throw new Error(); return disk.getItem(key); } },
+  };
+}
+
+it.each([0, 1, 2, 3])('đọc lỗi thoáng qua ở lần thứ %i không làm mất tiến trình hay kỷ lục cũ', bad => {
+  const { disk, arm, store } = flaky(bad);
+  const old = createStorage(disk);
+  old.submitLevel('kho-cui', 'keys', best);
+  old.submitLevel('kho-cui', 'axe', best);
+  old.submit('garden', 'easy', { seconds: 20, stars: 3 });
+
+  const s = createStorage(store);
+  arm();
+  s.submitLevel('thanh-co', 'keys', best);
+  // Menu đọc lại ngay sau khi thắng nên bản tạm cũng xuống đĩa.
+  s.loadJourney();
+  s.loadJourney();
+  const saved = createStorage(disk).loadJourney();
+  expect(saved['kho-cui']).toEqual({ keys: best, axe: best });
+  expect(saved['thanh-co']).toEqual({ keys: best });
+
+  arm();
+  s.submit('garden', 'easy', best);
+  s.getRecord('garden', 'easy');
+  s.getRecord('garden', 'easy');
+  expect(createStorage(disk).getRecord('garden', 'easy')).toEqual({ seconds: 20, stars: 3 });
+});
