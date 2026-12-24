@@ -8,6 +8,9 @@ import { CELL } from '../src/config';
 import { scatterGravel } from '../src/world/gravel';
 import { BED, MORTAR, stoneCourses, stoneSlabs } from '../src/world/masonry';
 import { cornerPosts, wallFaces } from '../src/world/MazeMesh';
+import { vineFaces, vineGeometry } from '../src/world/plants/vines';
+import { createRng } from '../src/maze/rng';
+import { DX, DY } from '../src/maze/generate';
 
 describe('nặn hình con vật', () => {
   it('hai khối chạm nhau thành một bề mặt kín, mặt hướng ra ngoài', () => {
@@ -120,5 +123,43 @@ describe('mặt đất', () => {
     const top = heights(scatterGravel(createLevel(3, freeSpec('easy', 'garden'))).group).reduce((a, b) => Math.max(a, b));
     expect(top).toBeGreaterThan(0.01);
     expect(top).toBeLessThan(0.06);
+  });
+});
+
+describe('dây leo trong hầm', () => {
+  it('nằm gọn trên mặt tường, không chìm vào đá và không chắn lối', () => {
+    const g = vineGeometry(createRng(3), 3);
+    g.computeBoundingBox();
+    const { min, max } = g.boundingBox!;
+    expect(min.x).toBeGreaterThan(-CELL / 2);
+    expect(max.x).toBeLessThan(CELL / 2);
+    expect(min.y).toBeGreaterThan(0);
+    expect(max.y).toBeLessThanOrEqual(3);
+    expect(min.z).toBeGreaterThan(0);
+    expect(max.z).toBeLessThan(0.3);
+    // Mặt trước của mọi lá phải quay ra lối đi, nếu không lá sẽ đen thui.
+    const p = g.attributes.position;
+    let away = 0;
+    for (let i = 0; i < p.count; i += 3) {
+      const area = (p.getX(i + 1) - p.getX(i)) * (p.getY(i + 2) - p.getY(i)) - (p.getX(i + 2) - p.getX(i)) * (p.getY(i + 1) - p.getY(i));
+      if (area < 0) away++;
+    }
+    expect(away / (p.count / 3)).toBeLessThan(0.02);
+  });
+
+  it('chừa chỗ treo đuốc, cần gạt và công cụ', () => {
+    let grown = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const plan = createLevel(seed, freeSpec('medium', 'dungeon'));
+      const torches = wallFaces(plan).filter((_, i) => i % 5 === 0);
+      const faces = vineFaces(plan, torches);
+      grown += faces.length;
+      expect(faces.filter((f) => torches.some((t) => t.x === f.x && t.z === f.z && t.dir === f.dir))).toEqual([]);
+      for (const { cell, dir } of [...plan.levers, ...plan.tools]) {
+        const x = plan.maze.x(cell) * CELL + DX[dir], z = plan.maze.y(cell) * CELL + DY[dir];
+        expect(faces.some((f) => f.dir === dir && Math.hypot(f.x - x, f.z - z) < 1.2)).toBe(false);
+      }
+    }
+    expect(grown).toBeGreaterThan(30);
   });
 });

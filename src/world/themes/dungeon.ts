@@ -4,6 +4,7 @@ import { DX, DY } from '../../maze/generate';
 import type { LevelPlan } from '../../maze/placement';
 import { createRng, shuffle } from '../../maze/rng';
 import { flameInstances } from '../flames';
+import { buildVines } from '../plants/vines';
 import { brazierSpots } from '../props/relics';
 import { LampPool } from '../LampPool';
 import { BED, MORTAR_CORE, stoneCourses, stoneSlabs } from '../masonry';
@@ -71,7 +72,8 @@ export function createDungeon(plan: LevelPlan, scene: THREE.Scene): World {
     lamps.push(new THREE.Vector3(at.x, 1.9, at.z));
   }
   const fire = flameInstances(flames, 0.6);
-  group.add(stick, cup, plate, fire);
+  const vines = buildVines(plan, HEIGHT, chosen);
+  group.add(stick, cup, plate, fire, vines.group);
 
   // Đá vụn dưới chân tường.
   const rubbleFaces = shuffle(rng, wallFaces(plan)).slice(0, plan.maze.size);
@@ -102,6 +104,7 @@ export function createDungeon(plan: LevelPlan, scene: THREE.Scene): World {
       pool.update(time, focus, LIGHT_POWER);
       stones.update(focus);
       slabs.update(focus);
+      vines.update(focus);
     },
     setShadows: (on, mapSize) => pool.setShadows(on, mapSize),
   };

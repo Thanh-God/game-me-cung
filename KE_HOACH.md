@@ -35,7 +35,8 @@ Chơi tự do: độ khó Vừa và Khó thêm cần gạt trong hầm ngục, t
 
 - Đã có: tia sáng rọi từ miệng giếng; tượng thú trong vườn; mỗi phòng trong hầm một mốc (chậu lửa, cột gãy, quan tài đá, bàn thờ) và một sắc đá riêng; lửa đuốc ngả theo gió gần tường giả.
 - Đã có: mức Thấp và Vừa tự hạ độ nét khi khung hình bị trễ, mượt lại thì nâng lên; mức Cao luôn giữ đủ nét.
-- Chưa làm: dây leo trong hầm, đài nước trong vườn.
+- Đã có: dây leo rủ trên tường hầm, rậm nhất ở khu đá xanh rêu; đài phun nước ở phòng trống đầu tiên của mỗi vườn.
+- Chưa có: tiếng nước chảy.
 
 ## Không làm
 

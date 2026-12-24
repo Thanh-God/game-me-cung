@@ -10,6 +10,7 @@ import { propParts } from '../models';
 import type { World } from '../themes/theme';
 import { BoltDoor, IronGate, WoodDoor, type Door } from './doors';
 import { LeverPost, SecretWall, SlabDoor } from './mechanisms';
+import { Fountain, FOUNTAIN_RADIUS } from './fountain';
 import { buildRelics, RELIC_SIZE } from './relics';
 import { buildStatues, PLINTH, statueSpots } from './statues';
 import { Shaft, Well } from './well';
@@ -32,6 +33,7 @@ export class Props {
   private readonly levers: LeverPost[];
   private readonly well: Well | null = null;
   private readonly shaft: Shaft | null = null;
+  private readonly fountains: Fountain[] = [];
   private readonly tools: { tool: GroundTool; model: THREE.Group; body: THREE.Group }[];
   private readonly splinters: THREE.InstancedMesh;
   private readonly sparks = Array.from({ length: SPLINTERS }, () => ({ at: new THREE.Vector3(0, -9, 0), v: new THREE.Vector3(), life: 0 }));
@@ -72,7 +74,14 @@ export class Props {
     }
     if (!world.ceiling) {
       this.group.add(buildStatues(plan, world.gateMaterial));
-      this.solids.push(...statueSpots(plan).map(({ x, z }): [number, number, number, number] => [x, z, PLINTH, PLINTH]));
+      for (const { x, z, kind } of statueSpots(plan)) {
+        const half = kind ? PLINTH : FOUNTAIN_RADIUS;
+        this.solids.push([x, z, half, half]);
+        if (kind) continue;
+        const fountain = new Fountain(x, z);
+        this.fountains.push(fountain);
+        this.group.add(fountain.group);
+      }
     } else {
       this.group.add(buildRelics(plan));
       this.solids.push(...statueSpots(plan).map(({ x, z, kind }): [number, number, number, number] => [x, z, ...RELIC_SIZE[kind]]));
@@ -181,6 +190,7 @@ export class Props {
     for (const post of this.levers) post.update(dt, this.objectives.down.has(post.lever));
     this.well?.update(this.objectives.tied);
     this.shaft?.update(dt);
+    for (const f of this.fountains) f.update(dt);
 
     for (const { tool, model, body } of this.tools) {
       model.visible = tool !== this.objectives.held && this.objectives.tools.includes(tool);
