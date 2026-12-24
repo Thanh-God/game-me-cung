@@ -5,8 +5,8 @@ import { box } from '../MazeMesh';
 import type { World } from '../themes/theme';
 import { halo, mesh } from './parts';
 
-const WIDTH = CELL - 0.8;
-const HEIGHT = 2.4;
+export const WIDTH = CELL - 0.8;
+export const HEIGHT = 2.4;
 
 /** Cửa ở cạnh giữa hai ô; `passable` khi đã mở đủ rộng để đi qua. */
 export interface Door {
@@ -17,7 +17,7 @@ export interface Door {
 }
 
 /** Trục +Z của khung hướng theo `dir`. */
-function frame(world: World, maze: Maze, cell: number, dir: number) {
+export function frame(world: World, maze: Maze, cell: number, dir: number) {
   const group = new THREE.Group();
   group.position.set((maze.x(cell) + DX[dir] / 2) * CELL, 0, (maze.y(cell) + DY[dir] / 2) * CELL);
   group.rotation.y = Math.atan2(DX[dir], DY[dir]);
@@ -28,7 +28,7 @@ function frame(world: World, maze: Maze, cell: number, dir: number) {
 }
 
 /** Ánh sáng bên ngoài hắt vào qua cửa ra. */
-function daylight(world: World) {
+export function daylight(world: World) {
   const light = new THREE.Mesh(
     new THREE.PlaneGeometry(WIDTH, HEIGHT),
     new THREE.MeshBasicMaterial({ color: world.ceiling ? 0xcfe6ff : 0xfff3c4, side: THREE.DoubleSide, fog: false }));

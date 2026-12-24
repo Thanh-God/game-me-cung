@@ -6,7 +6,7 @@ import './style.css';
 import { DIFFICULTIES, THEME_LABELS, STARS, type ThemeId } from '../config';
 import { DEFAULT_SETTINGS, type Ui, type UiCallbacks, type Settings, type Screen } from '../contracts';
 import { createStorage } from '../storage';
-import { LEVELS, ROUTE_LABELS, TOOL_LABELS, type ToolKind } from '../levels';
+import { freeSpec, LEVELS, ROUTE_LABELS, TOOL_LABELS, type ToolKind } from '../levels';
 import type { Objective } from '../contracts';
 import { drawMap } from './map';
 import { hundredths } from '../maze/placement';
@@ -47,12 +47,16 @@ const controls = `<div class="controls">
   <span><kbd>F</kbd> Vẽ/xóa dấu phấn</span><span><kbd>H</kbd> Xin gợi ý</span>
   <span><kbd>Esc</kbd> Tạm dừng</span>
 </div>`;
+const ropeIcon = `<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 11a2 2 0 1 0 2 2 4 4 0 1 0-4 4 6 6 0 1 0 6-6M18 16q0 5 4 5"/></svg>`;
 const rules = `<ul class="rules">
   <li>Thoát bằng <b>bất kỳ lối nào</b> cũng qua màn. Trong Hành trình, mỗi lối có sao và kỷ lục riêng.</li>
   <li><b>Cổng sắt</b> mở khi đủ chìa. <b>Cửa gỗ</b> phải phá bằng rìu; vụn gỗ dẫn tới chỗ để rìu.</li>
   <li><b>Rìu nặng</b>: đi chậm, không chạy được. Mỗi lần chỉ cầm một món.</li>
   <li><b>Cửa then</b> chỉ rút được từ phía có then, mở rồi thành đường tắt.</li>
-  <li><b>Đuốc</b> cháy dần trong hầm ngục. Củi thêm một ít, dầu làm đầy. Tắt đuốc vẫn chơi tiếp được.</li>
+  <li><b>Cần gạt</b> mở cửa đá theo thứ tự ký hiệu trên bia. Gạt sai thì tất cả bật lại.</li>
+  <li><b>Giếng</b> cần dây thừng. Buộc dây một lần để leo lên xuống và tìm đường thoát dưới hầm. Đặt rìu xuống trước khi leo.</li>
+  <li>Để ý bụi và gió lùa. Có thể đẩy <b>tường giả</b> bằng <kbd>E</kbd>.</li>
+  <li><b>Đuốc và đèn</b> hao nhiên liệu trong hầm. Củi thêm một ít, dầu làm đầy. Hết sáng vẫn chơi tiếp được.</li>
   <li><b>Gợi ý</b>: nhấn <kbd>H</kbd> để biết hướng, nhấn lần nữa thì đom đóm dẫn đường nhưng được tối đa 2 sao.</li>
 </ul>`;
 
@@ -74,11 +78,11 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks): Ui {
       ${choices('difficulty', 'Độ khó', Object.fromEntries(Object.entries(DIFFICULTIES).map(([id,d]) => [id,d.label])))}
       <p id="info"></p></div>
       ${view}
-      <button type="button" class="primary" id="play">Bắt đầu <span aria-hidden="true">→</span></button>
       <p id="record"></p>
       <details name="menu-help"><summary>Luật chơi</summary>${rules}</details>
       <details name="menu-help"><summary>Cài đặt</summary>${options}</details>
       <details name="menu-help"><summary>Phím điều khiển</summary>${controls}</details>${notice}
+      <button type="button" class="primary" id="play">Bắt đầu <span aria-hidden="true">→</span></button>
     </form>
     <form class="panel" id="paused" hidden>
       <h2>Tạm dừng</h2>${notice}
@@ -212,7 +216,8 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks): Ui {
     root.dataset.view = next.view;
     root.dataset.motion = next.motion;
     const d = DIFFICULTIES[next.difficulty];
-    el('#info').textContent = `${d.size} × ${d.size} ô · ${d.keys} chìa khóa · ${d.axe ? '2 lối thoát · ' : ''}${d.minimap ? 'Có' : 'Không có'} bản đồ`;
+    const count = freeSpec(next.difficulty, next.theme).routes.length;
+    el('#info').textContent = `${d.size} × ${d.size} ô · ${d.keys} chìa khóa · ${count} lối thoát · ${d.minimap ? 'Có' : 'Không có'} bản đồ`;
     for (const input of root.querySelectorAll('input')) {
       const value = settings[input.name as keyof Settings];
       if (typeof value === 'number') {
@@ -257,7 +262,8 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks): Ui {
   let lastTick = -1, lastKeys = -1, total = -1, lastFuel = -1;
   const tool = el('#tool'), prompt = el('#prompt'), objectives = el('#objectives');
   let held: ToolKind | null = null, action: string | null = null;
-  let previous: Objective[] = [];
+  /** null: chưa vẽ lần nào kể từ khi vào mê cung này. */
+  let previous: Objective[] | null = null;
   let heavy: boolean | null = null, gloom = '', introTimer: number;
   const runNote = run.querySelector('small')!, shade = el('#gloom'), dot = el('#dot');
   const intro = el('#intro'), fade = el('#fade');
@@ -283,7 +289,7 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks): Ui {
       replay(fade, 'open');
       clearTimeout(introTimer);
       introTimer = window.setTimeout(() => intro.hidden = true, 6000);
-      previous = [];
+      previous = null;
       lastKeys = -1;
     },
     updateHud(state) {
@@ -298,7 +304,7 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks): Ui {
       if (held !== state.tool) {
         held = state.tool;
         tool.hidden = !held;
-        if (held) tool.querySelector('strong')!.innerHTML = toolIcon + TOOL_LABELS[held];
+        if (held) tool.querySelector('strong')!.innerHTML = (held === 'rope' ? ropeIcon : toolIcon) + TOOL_LABELS[held];
       }
       if (action !== state.prompt) {
         action = state.prompt;
@@ -307,8 +313,9 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks): Ui {
         if (action) prompt.querySelector('strong')!.textContent = action;
       }
       const tasks = state.objectives;
-      if (previous.length !== tasks.length || tasks.some((t, i) =>
-        t.done !== previous[i].done || t.text !== previous[i].text)) {
+      const old = previous;
+      if (!old || old.length !== tasks.length || tasks.some((t, i) =>
+        t.done !== old[i].done || t.text !== old[i].text)) {
         previous = tasks.map(t => ({ ...t }));
         objectives.replaceChildren(...tasks.map(t => {
           const line = document.createElement('div');
@@ -317,6 +324,7 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks): Ui {
           line.textContent = (t.done ? '✓ ' : '○ ') + t.text;
           return line;
         }));
+        if (!tasks.length) objectives.textContent = '○ Tìm một lối ra';
         el('#status div').innerHTML = objectives.innerHTML;
       }
       if (auto !== state.autoRun) {
@@ -353,13 +361,15 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks): Ui {
       }
       // Phân biệt đuốc đã tắt với mức còn dưới 1%.
       const percent = state.torch === null ? -1 : state.torch === 0 ? 0 : Math.max(.5, Math.floor(state.torch * 100));
-      if (percent !== lastFuel) {
+      if (percent !== lastFuel || torch.dataset.light !== state.light) {
+        torch.dataset.light = state.light;
         lastFuel = percent;
         if (torch.hidden !== (percent < 0)) torch.hidden = percent < 0;
         if (percent >= 0) {
           gauge.value = percent;
           torch.classList.toggle('low', percent < 25);
-          fuel.textContent = percent === 0 ? 'Đuốc đã tắt' : (percent < 25 ? 'Đuốc yếu ' : 'Đuốc ') + (percent < 1 ? '<1' : percent) + '%';
+          const name = state.light === 'lantern' ? 'Đèn' : 'Đuốc';
+          fuel.textContent = name + (percent === 0 ? ' đã tắt' : (percent < 25 ? ' yếu ' : ' ') + (percent < 1 ? '<1' : percent) + '%');
         }
       }
     },

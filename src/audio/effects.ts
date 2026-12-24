@@ -53,6 +53,29 @@ export function effect(a: Layer, id: SoundEffect) {
         a.noise(1750, v, .09, { delay: delay + .075, pan });
       }
       break;
+    case 'lever':
+      a.noise(960, .32, .26, { end: 320, attack: .07 });
+      a.tone(156, .13, .18, { delay: .14, end: 73 });
+      ring(510, .15, .32, .075);
+      break;
+    case 'leverReset':
+      for (const delay of [0, .12, .21]) {
+        a.noise(640, .26, .14, { delay, end: 1900 });
+        ring(820, delay + .07, .16, .06);
+      }
+      break;
+    case 'stone':
+      a.noise(240, .65, 1.5, { low: true, attack: .36, end: 85 });
+      for (let i = 0; i < 10; i++)
+        a.noise(rand(380, 850), .19, .26, { delay: i * .095, attack: .04 });
+      a.tone(94, .14, .33, { delay: .98, end: 46 });
+      break;
+    case 'climb':
+      for (const delay of [0, .34, .7]) {
+        a.noise(1450, .16, .32, { delay, attack: .06, end: 540 });
+        a.tone(215, .034, .21, { delay: delay + .05, end: 152, wave: 'triangle' });
+      }
+      break;
     case 'bolt':
       ring(635, 0, .19, .12);
       a.noise(2200, .46, .38, { q: 3, end: 750, attack: .11 });

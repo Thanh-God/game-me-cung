@@ -1,5 +1,5 @@
 import type { DifficultyId, QualityId, ThemeId, ViewMode } from './config';
-import type { RouteKind, ToolKind } from './levels';
+import type { RouteKind, SymbolId, ToolKind } from './levels';
 import type { LevelPlan } from './maze/placement';
 
 /** Ranh giới giữa lõi game (core, player, world) và phần vỏ (ui, audio, storage). */
@@ -55,6 +55,8 @@ export interface HudState {
   objectives: readonly Objective[];
   /** 0..1, hoặc null khi bối cảnh không có đuốc. */
   torch: number | null;
+  /** Nguồn sáng đang cầm, để gọi đúng tên khi báo nhiên liệu. */
+  light: 'torch' | 'lantern';
   /** Đang bật chế độ tự chạy (phím R hoặc nút trên màn hình). */
   autoRun: boolean;
   /** Đang mang đồ nặng nên không chạy được. */
@@ -81,6 +83,10 @@ export interface MinimapState {
   marks: readonly { x: number; y: number; yaw: number }[];
   /** Công cụ đã nhìn thấy và đang nằm dưới đất, vị trí theo đơn vị ô như x, y. */
   tools: readonly { x: number; y: number; kind: ToolKind }[];
+  /** Ô có giếng (hoặc chỗ dây thả xuống khi đang ở dưới hầm) đã nhìn thấy; null nếu chưa. */
+  well: number | null;
+  /** Cần gạt đã nhìn thấy, dựa vào tường phía `dir`. */
+  levers: readonly { cell: number; dir: number; symbol: SymbolId; down: boolean }[];
 }
 
 export interface ResultState extends GameRecord {
@@ -143,7 +149,9 @@ export type SoundEffect = 'key' | 'wood' | 'oil' | 'gate' | 'locked' | 'torchOut
   /** Nhặt và đặt công cụ; rìu chém vào cửa gỗ; cửa gỗ vỡ tung; rút then và cửa nặng kẽo kẹt mở. */
   | 'pickup' | 'drop' | 'chop' | 'doorBreak' | 'bolt'
   /** Vạch phấn lên nền; tiếng chuông nhẹ khi xin gợi ý. */
-  | 'chalk' | 'hint';
+  | 'chalk' | 'hint'
+  /** Gạt cần sắt nặng; sai thứ tự nên các cần bật ngược lại; đá nặng nghiến trên nền (cửa đá, tường giả); leo dây thừng. */
+  | 'lever' | 'leverReset' | 'stone' | 'climb';
 
 /** Tiếng của con vật; `wings` dùng cho mọi loài biết bay. */
 export type CreatureSound = 'rat' | 'ratRun' | 'bats' | 'wings' | 'spider' | 'spiderDrop' | 'crow' | 'owl' | 'rabbit' | 'fox';
@@ -156,6 +164,8 @@ export interface Sound {
   stopAmbience(): void;
   /** 0..1: tiếng lửa theo độ sáng đuốc, gọi mỗi khung hình; 0 = đuốc tắt, bắt đầu âm thanh bóng tối. */
   setFire(level: number): void;
+  /** Gió lùa qua khe tường giả: `level` 0..1 (0 = không nghe thấy), `pan` -1 trái .. 1 phải; gọi mỗi khung hình. */
+  setDraft(level: number, pan: number): void;
   /** 0 = ban ngày, 1 = đêm hẳn; chỉ dùng ở khu vườn, được gọi mỗi khung hình. */
   setNight(level: number): void;
   setPaused(paused: boolean): void;

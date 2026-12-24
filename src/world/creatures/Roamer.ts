@@ -41,7 +41,8 @@ export class Roamer {
   private timer: number;
   private fleeing = 0;
 
-  constructor(private readonly maze: Maze, start: number, private readonly habits: Habits, private readonly rng: Rng) {
+  constructor(private readonly maze: Maze, start: number, private readonly habits: Habits, private readonly rng: Rng,
+    /** Ô không bước vào vì có vật cản ở giữa; -1 nếu không có. */ private readonly avoid = -1) {
     this.from = this.to = start;
     [this.x, this.z] = [this.tx, this.tz] = this.spot(start);
     this.heading = rng() * 6.28;
@@ -113,7 +114,7 @@ export class Roamer {
   private decide(prey: Prey, bold: boolean, away: number) {
     const { maze, rng } = this;
     const here = this.to;
-    const next = maze.exits(here).map((d) => maze.neighbor(here, d)).filter((c) => c >= 0);
+    const next = maze.exits(here).map((d) => maze.neighbor(here, d)).filter((c) => c >= 0 && c !== this.avoid);
     const far = (c: number) => prey.distance[c];
     if (this.fleeing) {
       const best = next.reduce((a, b) => (far(b) + rng() * 0.5 > far(a) ? b : a));

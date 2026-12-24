@@ -35,13 +35,15 @@ it('hoạt động an toàn khi thiếu Web Audio', () => {
   s.startAmbience('dungeon');
   s.setNight(1);
   s.setFire(0);
+  s.setDraft(.6, -.5);
+  s.setDraft(0, 0);
   s.play('torchOut');
   s.footstep('garden', true);
   s.setPaused(true);
   s.stopAmbience();
 });
 
-it.each(['pickup', 'drop', 'chop', 'doorBreak', 'bolt'] as const)('lên lịch hiệu ứng %s có cả âm sắc và tiếng động', id => {
+it.each(['pickup', 'drop', 'chop', 'doorBreak', 'bolt', 'lever', 'leverReset', 'stone', 'climb'] as const)('lên lịch hiệu ứng %s có cả âm sắc và tiếng động', id => {
   const events: number[] = [];
   function voice(hz: number, volume: number, duration: number, { delay = 0 } = {}) {
     expect(hz).toBeGreaterThan(0);

@@ -30,7 +30,7 @@ const OWL: BirdStyle = { nocturnal: true, shyRadius: 3.2, cry: 'owl', cryEvery: 
 function habitat(plan: LevelPlan, salt: number) {
   const rng = createRng(plan.seed ^ salt);
   const fromStart = distancesFrom(plan.maze, plan.start);
-  const cells = Array.from({ length: plan.maze.size }, (_, i) => i).filter((c) => fromStart[c] > 1 && !plan.routes.some((r) => r.cell === c));
+  const cells = Array.from({ length: plan.maze.size }, (_, i) => i).filter((c) => fromStart[c] > 1 && c !== plan.well?.cell && !plan.routes.some((r) => r.cell === c));
   const count = (per: number) => Math.max(1, Math.round(plan.maze.size / per));
   return { rng, count, spread: (per: number) => shuffle(rng, [...cells]).slice(0, count(per)) };
 }
@@ -39,7 +39,7 @@ const walkers = (plan: LevelPlan, cells: number[], habits: Habits, style: Ground
   cells.map((c, i): Animal => {
     const beast = build(i);
     add(beast.group);
-    return new GroundAnimal(beast, new Roamer(plan.maze, c, habits, rng), style, rng);
+    return new GroundAnimal(beast, new Roamer(plan.maze, c, habits, rng, plan.well?.cell), style, rng);
   });
 
 export function dungeonCreatures(plan: LevelPlan, ceiling: number): Creatures & { glow(dark: number): void } {

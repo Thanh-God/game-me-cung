@@ -1,12 +1,13 @@
 import type { MinimapState } from '../contracts';
 import { DX, DY } from '../maze/generate';
 
-import type { RouteKind, ToolKind } from '../levels';
+import type { RouteKind, SymbolId, ToolKind } from '../levels';
 
 const colors: Record<RouteKind, string> = {
   keys: '#ffd452', axe: '#ff8054', levers: '#89cfff', rope: '#75ffae', secret: '#ed98ff',
 };
-const letters: Record<ToolKind, string> = { axe: 'R', rope: 'D', hook: 'M', grapple: 'DM' };
+const letters: Record<ToolKind, string> = { axe: 'R', rope: 'D' };
+const symbols: Record<SymbolId, string> = { sun: '☀', moon: '☾', star: '★', wave: '≈' };
 
 export function drawMap(canvas: HTMLCanvasElement, state: MinimapState | null) {
   if (canvas.hidden !== !state) canvas.hidden = !state;
@@ -90,6 +91,24 @@ export function drawMap(canvas: HTMLCanvasElement, state: MinimapState | null) {
     ctx.fillStyle = '#9efff6';
     ctx.fillText(letters[tool.kind], tool.x, tool.y, .81);
   }
+  ctx.save();
+  if (state.well !== null) {
+    ctx.beginPath();
+    ctx.arc(maze.x(state.well), maze.y(state.well), .39, 0, Math.PI * 2);
+    ctx.strokeStyle = '#42e3ff';
+    ctx.fillStyle = '#113550';
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.font = 'bold 1px sans-serif';
+  for (const { cell, dir, symbol, down } of state.levers) {
+    const a = maze.x(cell) + DX[dir] * .28, b = maze.y(cell) + DY[dir] * .28;
+    ctx.fillStyle = down ? '#135338' : '#37243b';
+    ctx.fillRect(a - .5, b - .5, 1, 1);
+    ctx.fillStyle = down ? '#83ffac' : '#ffdf80';
+    ctx.fillText(symbols[symbol], a, b, .94);
+  }
+  ctx.restore();
   ctx.translate(x, y);
   ctx.rotate(-yaw);
   ctx.beginPath();

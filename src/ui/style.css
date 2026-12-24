@@ -122,11 +122,12 @@ meter::-moz-meter-bar { background: var(--fire) }
 
 #menu { display: flex; flex-direction: column }
 #menu > * { flex: none }
-#menu > #journey { display: flex; flex-direction: column }
+#menu > #journey { display: flex; flex-direction: column; flex: 0 1 auto; min-height: min-content }
+#play { position: sticky; bottom: 0; box-shadow: 0 0 0 6px var(--paper) }
 .modes { display: flex; gap: 6px }
 .modes button { margin: 0; font-weight: 700 }
 .modes button[aria-pressed=true] { background: var(--accent); color: var(--contrast) }
-#levels { padding: 2px; margin-top: 8px }
+#levels { padding: 2px; margin-top: 8px; overflow-y: auto; min-height: 82px; max-height: 32dvh }
 #levels button {
   display: grid; grid-template-columns: auto 1fr auto; grid-template-rows: auto auto;
   text-align: left; gap: 0 10px; padding: 6px 10px; margin: 0;
@@ -147,7 +148,7 @@ meter::-moz-meter-bar { background: var(--fire) }
 #menu .muted { font-size: 15px }
 #menu:has(details[open]) h1 { display: none }
 #objectives,#tool { grid-column: span 2; font-size: 16px }
-#objectives { max-width: 300px; line-height: 1.4 }
+#objectives { max-width: 300px; font-size: 14px; line-height: 1.25; overflow-wrap: anywhere }
 #objectives:empty,#progress:empty { display: none }
 .done { color: var(--accent) }
 #tool,#prompt { display: flex; gap: 14px; align-items: center }
@@ -215,7 +216,10 @@ meter::-moz-meter-bar { background: var(--fire) }
 #tool svg { width: 21px; fill: var(--accent) }
 #objectives div::first-letter { color: var(--accent) }
 @media (max-width: 760px) {
-  .stats { top: 10px; left: 10px; padding: 8px 11px }
+  .stats { top: 10px; left: 10px; padding: 8px; max-width: calc(100vw - 148px); gap: 4px 6px; font-size: 14px }
+  #keys svg { width: 18px }
+  #tool { font-size: 14px; gap: 6px; flex-wrap: wrap }
+  #torch meter { min-width: 0; width: 48px }
   #map { top: 10px; right: 10px; width: 118px }
   #run { right: 10px; bottom: 10px; width: 142px; font-size: 16px }
   #quick { left: 10px; bottom: 10px; font-size: 14px; gap: 8px; padding: 6px 8px }

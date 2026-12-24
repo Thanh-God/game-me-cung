@@ -1,11 +1,12 @@
+import { Color } from 'three';
 import { loadModels } from '../world/models';
-import { CELL, HINT, THEME_LABELS, type ThemeId } from '../config';
+import { CELL, HINT, THEME_LABELS, WELL, type ThemeId } from '../config';
 import type { ResultState, Screen, Settings, Sound, Storage, Ui, UiCallbacks } from '../contracts';
 import { LEVELS } from '../levels';
 import { hundredths, starsFor, type Route } from '../maze/placement';
 import { Input } from './Input';
 import { Level } from './Level';
-import { freeStage, journeyStage, type Stage } from './stage';
+import { freeStage, journeyStage, wellStage, type Stage } from './stage';
 import { View } from './View';
 
 const WALK_STEP = 1.4;
@@ -39,6 +40,8 @@ export class Game {
   screen: Screen = 'menu';
   level!: Level;
   seconds = 0;
+  /** Hai đầu của cái giếng, khi đã từng xuống hầm. */
+  private well: { above: Level; below: Level } | null = null;
   private settings: Settings;
   /** Bối cảnh đang hiện sau menu. */
   private previewTheme: ThemeId;
@@ -85,7 +88,7 @@ export class Game {
       },
       onPreview: (theme) => this.preview(theme),
       onNewMaze: () => this.startFree(),
-      onRetry: () => this.start(this.level.stage),
+      onRetry: () => this.start(this.root.stage),
       onResume: () => this.resume(),
       onMenu: () => this.openMenu(),
       onToggleRun: () => this.toggleRun(),
@@ -120,17 +123,81 @@ export class Game {
     await nextPaint();
     try {
       const next = build();
-      this.level?.dispose();
-      this.level = next;
-      this.view.setLook(...LOOKS[next.theme]);
-      next.setShadows(this.view.shadowSize);
-      next.update(0, null, 1);
-      next.compile(this.view.renderer);
+      for (const old of this.well ? [this.well.above, this.well.below] : [this.level]) old?.dispose();
+      this.well = null;
+      this.prepare(next);
     } finally {
       this.lastFrame = performance.now();
       this.loading = false;
       this.ui.setLoading(false);
     }
+  }
+
+  /** Đưa một mê cung vừa dựng vào chơi. */
+  private prepare(next: Level) {
+    this.level = next;
+    this.view.setLook(...LOOKS[next.theme]);
+    next.setShadows(this.view.shadowSize);
+    next.update(0, null, 1);
+    next.compile(this.view.renderer);
+  }
+
+  /** Mê cung gốc của ván, kể cả khi đang ở dưới hầm. */
+  private get root() { return this.well?.above ?? this.level; }
+
+  /** Leo dây sang đầu kia của giếng; mê cung bên này đứng yên chờ quay lại. */
+  private async climb() {
+    if (this.loading) return;
+    const from = this.level;
+    const { yaw } = from.rig;
+    this.sound.play('climb');
+    this.sound.setDraft(0, 0);
+    this.loading = true;
+    this.input.enabled = false;
+    try {
+      if (!this.well) {
+        this.ui.setLoading(true);
+        await nextPaint();
+        const stage = wellStage(from.stage);
+        if (!stage) return;
+        const sky = new Color(0xcfe6ff).lerp(new Color(0x4a6ac0), from.night);
+        const below = new Level(stage, this.view.camera, this.settings.view, sky);
+        from.leave();
+        this.well = { above: from, below };
+        this.prepare(below);
+      } else {
+        const to = from === this.well.above ? this.well.below : this.well.above;
+        from.leave();
+        to.enter();
+        this.level = to;
+        this.view.setLook(...LOOKS[to.theme]);
+        to.setShadows(this.view.shadowSize);
+        to.rig.setView(this.settings.view, true);
+        if (to === this.well.above) to.standByWell();
+        else to.rig.yaw = yaw;
+      }
+    } finally {
+      this.loading = false;
+      this.ui.setLoading(false);
+      this.lastFrame = performance.now();
+      this.input.enabled = this.screen === 'playing';
+      this.input.reset();
+    }
+    const { level } = this;
+    level.rig.calm = this.settings.motion === 'calm';
+    this.pressed = false;
+    this.hintUntil = 0;
+    this.minimapClock = 0;
+    this.lastStep = level.player.travelled;
+    this.lastProgress = this.seconds;
+    this.torchWasLit = level.fuel?.lit ?? true;
+    this.wasNight = level.night > 0.5;
+    this.sound.stopAmbience();
+    this.sound.startAmbience(level.theme);
+    const { underground } = level.stage;
+    this.ui.intro(level.theme, underground ? 'Đáy giếng' : 'Trở lại vườn',
+      underground ? 'Tìm lối ra dưới này. Đèn lồng đang hao dầu, dây vẫn ở đây nếu muốn leo lên.' : 'Dây vẫn buộc ở giếng.');
+    if (this.pauseAfterLoad || document.hidden) this.pause();
   }
 
   private showDragHint() {
@@ -198,6 +265,7 @@ export class Game {
     this.sound.setPaused(false);
     const level = LEVELS.find((l) => l.id === stage.levelId);
     const goal = `Tìm đủ ${stage.spec.keys} chìa khóa để mở cổng sắt${stage.spec.routes.length > 1 ? ', hoặc tìm một lối ra khác' : ''}.`;
+    this.pressed = false;
     this.ui.intro(stage.theme, level ? `Màn ${LEVELS.indexOf(level) + 1} · ${level.name}` : THEME_LABELS[stage.theme], level?.idea ?? goal);
     this.updateHud(null);
     this.showDragHint();
@@ -339,12 +407,38 @@ export class Game {
         this.progressed();
         level.sparks.burst(action.tool.x, 0.8, action.tool.z, 0xffd9a0, 24, 1.8);
         sound.play('pickup');
+        if (action.tool.kind === 'rope') ui.toast('Dây này đủ dài để leo xuống giếng', 3.5);
         if (objectives.heavy) ui.toast('Rìu nặng nên không chạy được. Nhấn Q để đặt xuống', 4);
       } else if (action.kind === 'unbolt') {
         objectives.unbolted.add(action.bolt);
         this.progressed();
         sound.play('bolt');
         ui.toast('Đã mở một đường tắt', 2.5);
+      } else if (action.kind === 'pull') {
+        const result = objectives.pull(action.lever);
+        this.progressed();
+        sound.play(result === 'reset' ? 'leverReset' : 'lever');
+        if (result === 'reset') {
+          level.props.rejectLever(action.lever);
+          ui.toast('Sai thứ tự, các cần bật trở lại. Thứ tự khắc trên cửa đá', 4);
+        } else if (result === 'opened') {
+          sound.play('stone');
+          ui.toast('Cửa đá đang mở!', 3.5);
+        } else ui.toast(`Cần giữ nguyên, còn ${level.plan.levers.length - objectives.down.size} cần`, 2.5);
+      } else if (action.kind === 'push') {
+        objectives.push();
+        this.progressed();
+        sound.play('stone');
+        level.rig.shake(0.6);
+        ui.toast('Bức tường chuyển động!', 3.5);
+      } else if (action.kind === 'tie') {
+        objectives.tie();
+        this.progressed();
+        sound.play('drop');
+        ui.toast('Đã buộc dây. Nhấn E để leo xuống', 3.5);
+      } else if (action.kind === 'up' || action.kind === 'down') {
+        void this.climb();
+        return null;
       } else sound.play('locked');
     }
     return action?.prompt ?? null;
@@ -352,7 +446,7 @@ export class Game {
 
   /** Tiến trò chơi một bước; tách khỏi việc vẽ để có thể kiểm thử. */
   step(dt: number) {
-    if (this.screen === 'paused') return;
+    if (this.screen === 'paused' || this.loading) return;
     if (this.screen !== 'playing') {
       if (this.screen === 'menu') this.level.rig.yaw += dt * 0.12;
       this.level.update(dt, null, 1);
@@ -371,6 +465,10 @@ export class Game {
       } else ui.toast(`Còn ${level.plan.keys.length - level.objectives.keys} chìa khóa`, 2);
     }
     const prompt = this.interact(chopped);
+    // Vừa leo sang đầu kia của giếng.
+    if (this.loading || level !== this.level) return;
+    const draft = level.draft;
+    sound.setDraft(draft.level, draft.pan);
 
     for (const { id, pan, distance } of level.cries()) sound.creature(id, pan, distance);
 
@@ -382,9 +480,10 @@ export class Game {
       sound.setFire(level.fuel.brightness);
       if (this.torchWasLit && !level.fuel.lit) {
         sound.play('torchOut');
+        const lamp = level.light === 'torch' ? 'Đuốc' : 'Đèn';
         ui.toast(level.items.list.some((i) => i.kind !== 'key' && !i.taken)
-          ? 'Đuốc đã tắt! Hãy tìm củi hoặc dầu đang phát sáng'
-          : 'Đuốc đã tắt và không còn củi. Hãy men theo tường, hoặc nhấn H', 4);
+          ? `${lamp} đã tắt! Hãy tìm củi hoặc dầu đang phát sáng`
+          : `${lamp} đã tắt và không còn gì để đốt. Hãy men theo tường, hoặc nhấn H`, 4);
       }
       this.torchWasLit = level.fuel.lit;
     } else {
@@ -419,9 +518,11 @@ export class Game {
     }
   }
 
-  /** Lưu kết quả; hành trình tính riêng từng cách thoát. */
-  private record(route: Route): ResultState {
-    const { theme, difficulty, levelId, spec } = this.level.stage;
+  /** Lưu kết quả; hành trình tính riêng từng cách thoát, và thoát từ dưới hầm luôn là lối đáy giếng. */
+  private record(exit: Route): ResultState {
+    const { stage: { theme, difficulty, levelId, spec }, plan: { well } } = this.root;
+    const route = this.level.stage.underground && well
+      ? { kind: 'rope' as const, seconds: well.seconds + WELL.climbSeconds + exit.seconds } : exit;
     const seconds = Math.max(1, hundredths(this.seconds)) / 100;
     const earned = starsFor(seconds, route.seconds);
     const result = { seconds, stars: this.hinted && earned > HINT.maxStars ? HINT.maxStars : earned };
@@ -463,7 +564,7 @@ export class Game {
   private updateHud(prompt: string | null) {
     const { level } = this;
     this.ui.updateHud({
-      seconds: this.seconds, keys: level.objectives.keys, totalKeys: level.plan.keys.length, torch: level.fuel?.level ?? null,
+      seconds: this.seconds, keys: level.objectives.keys, totalKeys: level.plan.keys.length, torch: level.fuel?.level ?? null, light: level.light,
       tool: level.objectives.held?.kind ?? null, prompt, objectives: level.objectives.list,
       autoRun: this.input.autoRun, heavy: level.objectives.heavy, running: level.running, hour: level.hour,
     });
@@ -472,6 +573,7 @@ export class Game {
     const visible = this.minimapOn && level.stage.minimap;
     this.ui.updateMinimap(visible ? {
       plan: level.plan, visited: level.visited, exits: level.objectives.exits, bolts: level.objectives.bolts,
+      well: level.objectives.well, levers: level.objectives.levers,
       marks: level.marks.list.map((m) => ({ x: m.x / CELL, y: m.z / CELL, yaw: m.yaw })),
       tools: level.objectives.tools.filter((t) => t.seen && t !== level.objectives.held).map(({ x, z, kind }) => ({ x: x / CELL, y: z / CELL, kind })),
       x: level.player.position.x / CELL, y: level.player.position.z / CELL, yaw: level.rig.yaw,

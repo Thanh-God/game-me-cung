@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { CELL, LOOK_SPEED, PLAYER, TOOLS, type ViewMode } from '../config';
+import { CELL, DAY, LOOK_SPEED, PLAYER, TOOLS, type ViewMode } from '../config';
 import type { ToolKind } from '../levels';
 import { DX, DY } from '../maze/generate';
 import { MazeCollider } from '../maze/collision';
+import { distancesFrom } from '../maze/path';
 import { createLevel, toolSpot, type LevelPlan } from '../maze/placement';
 import { CameraRig } from '../player/CameraRig';
 import { CHOP_IMPACT, chopAngle } from '../player/Body';
@@ -51,7 +52,11 @@ export class Level {
   private shownTool: ToolKind | null = null;
   private time = 0;
 
-  constructor(readonly stage: Stage, camera: THREE.PerspectiveCamera, view: ViewMode) {
+  /** Số ô đường đi từ tường giả tới từng ô, để tính tiếng gió; null nếu màn không có. */
+  private readonly draftMap: Int32Array | null;
+
+  /** `sky`: màu trời trên miệng giếng khi đây là hầm dưới giếng. */
+  constructor(readonly stage: Stage, camera: THREE.PerspectiveCamera, view: ViewMode, sky = new THREE.Color(0xcfe6ff)) {
     const { seed, spec } = stage;
     const dungeon = stage.theme === 'dungeon';
     this.plan = createLevel(seed, spec);
@@ -63,8 +68,14 @@ export class Level {
     }
     this.world = (dungeon ? createDungeon : createGarden)(this.plan, this.scene);
     this.items = new Items(this.plan);
-    this.objectives = new Objectives(this.plan);
-    this.props = new Props(this.plan, this.world, this.objectives);
+    // Dây buông sát một bức tường của ô đầu, để giữa ô còn chỗ đứng.
+    const side = [0, 1, 2, 3].find((d) => maze.hasWall(start, d))!;
+    const rope = stage.underground ? { x: (maze.x(start) + DX[side] * 0.2) * CELL, z: (maze.y(start) + DY[side] * 0.2) * CELL, sky } : null;
+    this.objectives = new Objectives(this.plan, rope);
+    this.props = new Props(this.plan, this.world, this.objectives, rope);
+    const crack = this.plan.routes.find((r) => r.kind === 'secret');
+    this.draftMap = crack ? distancesFrom(maze, crack.cell) : null;
+    if (spec.hour !== undefined) this.time = DAY.seconds * (((spec.hour - DAY.startHour + 24) % 24) / 24);
     this.motes = dungeon ? new Motes(90, 0xffa060, 0.035, 0.5) : new Motes(70, 0xfff2b0, 0.05, 0.6);
     this.creatures = (dungeon ? dungeonCreatures : gardenCreatures)(this.plan, this.world.wallHeight);
     this.scene.add(this.world.group, this.items.group, this.props.group, this.motes.points, this.creatures.group,
@@ -80,13 +91,44 @@ export class Level {
     this.rig.yaw = this.player.heading = -maze.exits(start)[0] * (Math.PI / 2);
 
     this.fuel = dungeon ? new TorchFuel(spec.torchSeconds) : null;
-    this.torch = new Torch(dungeon ? 'torch' : 'lantern');
+    this.torch = new Torch(this.light);
     this.player.body.hand.add(this.torch.held.group);
-    camera.add(this.torch.viewModel, this.viewTool);
+    this.enter();
     this.scene.add(this.torch.light, this.fill);
-    this.scene.add(camera);
     this.cell = start;
     this.visited.add(start);
+  }
+
+  /** Nguồn sáng đang cầm. */
+  get light() { return this.stage.theme === 'dungeon' && !this.stage.underground ? 'torch' : 'lantern'; }
+
+  /** Camera và đồ cầm tay theo người chơi vào mê cung này. */
+  enter() {
+    const { camera } = this.rig;
+    camera.add(this.torch.viewModel, this.viewTool);
+    this.scene.add(camera);
+  }
+
+  /** Rời đi mà vẫn giữ nguyên mê cung để còn quay lại. */
+  leave() { this.rig.camera.remove(this.torch.viewModel, this.viewTool); }
+
+  /** Đứng cạnh giếng, quay mặt ra ngoài, sau khi leo dây lên. */
+  standByWell() {
+    const { maze, well } = this.plan;
+    if (!well) return;
+    this.player.position.set(maze.x(well.cell) * CELL, 0, maze.y(well.cell) * CELL + 1.7);
+    this.rig.yaw = this.player.heading = Math.PI;
+  }
+
+  /** Gió lùa từ tường giả: nghe rõ dần khi tới gần theo đường đi. */
+  get draft() {
+    const crack = this.plan.routes.find((r) => r.kind === 'secret');
+    if (!crack || !this.draftMap) return { level: 0, pan: 0 };
+    const { maze } = this.plan;
+    const dx = (maze.x(crack.cell) + DX[crack.dir] / 2) * CELL - this.player.position.x;
+    const dz = (maze.y(crack.cell) + DY[crack.dir] / 2) * CELL - this.player.position.z;
+    const level = Math.max(0, 1 - this.draftMap[this.cell] / 5) ** 1.5;
+    return { level, pan: (dx * Math.cos(this.rig.yaw) - dz * Math.sin(this.rig.yaw)) / Math.max(1, Math.hypot(dx, dz)) };
   }
 
   setShadows(size: number) {
@@ -288,8 +330,8 @@ export class Level {
   }
 
   dispose() {
-    const camera = this.rig.camera;
-    camera.remove(this.torch.viewModel, this.viewTool);
+    const { camera } = this.rig;
+    this.leave();
     const free = (root: THREE.Object3D) => root.traverse((o) => {
       const m = o as THREE.Mesh;
       m.geometry?.dispose();
@@ -300,6 +342,6 @@ export class Level {
     free(this.scene);
     free(this.torch.viewModel);
     free(this.viewTool);
-    this.scene.remove(camera);
+    if (camera.parent === this.scene) this.scene.remove(camera);
   }
 }

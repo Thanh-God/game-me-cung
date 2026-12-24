@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { ToolKind } from '../../levels';
 import { propParts } from '../models';
 import { mesh } from './parts';
+import { ropeCoil } from './well';
 
 /** Rìu từ mô hình tải sẵn; null nếu chưa có. */
 function axeModel(tone: number) {
@@ -34,6 +35,6 @@ function axe(tone: number) {
   return g;
 }
 
-export const TOOL_MODELS: Partial<Record<ToolKind, (tone: number) => THREE.Group>> = { axe: (tone) => axeModel(tone) ?? axe(tone) };
+const TOOL_MODELS: Record<ToolKind, (tone: number) => THREE.Group> = { axe: (tone) => axeModel(tone) ?? axe(tone), rope: ropeCoil };
 
-export const createTool = (kind: ToolKind, tone = 1) => TOOL_MODELS[kind]?.(tone) ?? new THREE.Group();
+export const createTool = (kind: ToolKind, tone = 1) => TOOL_MODELS[kind](tone);

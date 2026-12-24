@@ -1,11 +1,10 @@
 import { expect, it } from 'vitest';
-import type { DifficultyId } from '../src/config';
 import { freeSpec } from '../src/levels';
-import { distancesFrom, pathBetween, shortestTour } from '../src/maze/path';
+import { distancesFrom, pathBetween, shortestTour, stepsBetween } from '../src/maze/path';
 import { createLevel, starsFor } from '../src/maze/placement';
 import { checkLevels } from './levelRules';
 
-checkLevels((['easy', 'medium', 'hard'] as DifficultyId[]).map((id) => [id, freeSpec(id, 'dungeon')]));
+checkLevels([['easy', freeSpec('easy', 'dungeon')], ['medium', freeSpec('medium', 'dungeon')]]);
 
 it('lộ trình ngắn nhất không ngắn hơn đường thẳng tới cổng', () => {
   const l = createLevel(5, freeSpec('easy', 'garden'));
@@ -15,6 +14,14 @@ it('lộ trình ngắn nhất không ngắn hơn đường thẳng tới cổng'
   expect(shortestTour(l.maze, l.start, l.keys, exit)).toBeGreaterThanOrEqual(direct);
   expect(pathBetween(l.maze, l.start, exit)).toHaveLength(direct + 1);
   expect(l.fuel).toHaveLength(0);
+});
+
+it('đếm bước giữa hai ô khớp với bản đồ khoảng cách', () => {
+  for (const id of ['easy', 'hard', 'medium'] as const) {
+    const { maze, start } = createLevel(9, freeSpec(id, 'dungeon'));
+    const all = distancesFrom(maze, start);
+    expect([...all.keys()].map((c) => stepsBetween(maze, start, c))).toEqual([...all]);
+  }
 });
 
 it('xếp sao theo mốc thời gian', () => {

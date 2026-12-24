@@ -21,10 +21,27 @@ function mixer(ctx: AudioContext) {
   let scene: ReturnType<typeof dungeon | typeof garden> | undefined;
   let paused = false, volume = .7, timer: number | undefined;
   let last = 0, elapsed = 0;
+  let wind: Layer | undefined;
+  let slit: ReturnType<Layer['noise']> | undefined;
+  function draft(level: number, pan: number) {
+    if (!scene || paused || level <= 0) {
+      wind?.close(.035);
+      wind = slit = undefined;
+      return;
+    }
+    if (!wind || !slit) {
+      wind = make();
+      wind.bus.gain.value = 0;
+      slit = wind.noise(740, .32, 0, { q: 8, pan });
+    }
+    slit.pan.setTargetAtTime(pan, ctx.currentTime, .09);
+    wind.fade(level, .16);
+  }
   function gain() {
     master.gain.setTargetAtTime(paused ? 0 : volume, ctx.currentTime, .015);
   }
   function stop() {
+    draft(0, 0);
     window.clearInterval(timer);
     timer = undefined;
     scene?.stop();
@@ -42,13 +59,19 @@ function mixer(ctx: AudioContext) {
       const dt = ctx.currentTime - last;
       last = ctx.currentTime;
       elapsed += dt;
+      slit?.frequency.setTargetAtTime(740 + 75 * Math.sin(elapsed * .93) + 32 * Math.sin(elapsed * 1.7), last, .28);
       scene.tick(elapsed, dt);
     }, 48);
   }
   return {
-    start, stop,
+    start, stop, draft,
     volume(v: number) { volume = v; gain(); },
-    pause(v: boolean) { paused = v; last = ctx.currentTime; gain(); },
+    pause(v: boolean) {
+      paused = v;
+      if (v) draft(0, 0);
+      last = ctx.currentTime;
+      gain();
+    },
     fire(v: number) { if (scene && 'fire' in scene) scene.fire(v); },
     night(v: number) { if (scene && 'night' in scene) scene.night(v); },
     step(theme: ThemeId, running: boolean) {
@@ -86,6 +109,7 @@ export function createSound(): Sound {
     },
     setVolume(v) { volume = v; audio?.volume(v); },
     setFire: v => audio?.fire(v),
+    setDraft: (level, pan) => audio?.draft(level, pan),
     setNight: v => audio?.night(v),
     setPaused: v => audio?.pause(v),
     startAmbience: theme => audio?.start(theme),

@@ -94,6 +94,9 @@ function panel(rng: Rng, height: number) {
   return stones.build();
 }
 
+/** Một mảng tường riêng lẻ, cùng kiểu với tường thường. */
+export const stonePanel = (seed: number, height: number) => panel(createRng(seed), height);
+
 /** Cột góc xếp bằng các khối lớn. */
 function post(rng: Rng, height: number) {
   const stones = new Stones(rng);

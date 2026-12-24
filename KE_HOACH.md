@@ -1,0 +1,42 @@
+# Kế hoạch đợt 2 (24/12/2026)
+
+Mục tiêu: thêm ba cách thoát còn thiếu, giếng dẫn xuống bản đồ thứ hai, đủ 8 màn hành trình, và cải thiện hình ảnh mà vẫn giữ mượt ở mức đồ họa Vừa.
+
+## Luật mới
+
+| Cách | Cách làm | Manh mối | Đánh đổi |
+|---|---|---|---|
+| Cần gạt | Gạt các cần đúng thứ tự thì cửa đá mở; sai một cần là tất cả bật lại | Thứ tự ký hiệu khắc ngay trên cửa đá | Không phải mang gì nhưng phải đi nhiều và nhớ |
+| Giếng | Tìm dây thừng, mang tới giếng giữa vườn, buộc vào rồi leo xuống hầm; tìm lối ra ở dưới | Giếng nằm trong phòng giữa mê cung | Hai bản đồ, đường dài nhất |
+| Lối bí mật | Tìm bức tường giả trên biên rồi đẩy | Gió rít, bụi bay ra từ khe, vết xước trên nền, lửa đuốc ngả đi | Ngắn nhất nhưng game không chỉ dẫn |
+
+- Giếng: leo lên xuống bao nhiêu lần cũng được, dây ở lại đó. Đang cầm rìu thì phải đặt xuống mới leo.
+- Mê cung phía trên đứng yên trong lúc ở dưới hầm; đồng hồ tính chung, số sao so với tổng thời gian chuẩn của cả hai bản đồ.
+- Xuống hầm vẫn cầm đèn lồng nhưng đèn hao dầu; dưới hầm có củi và dầu.
+- Thoát từ dưới hầm tính là cách thoát "Đáy giếng" của màn.
+- Mọi ô vẫn luôn thông nhau dù chưa mở gì, nên không thể bị kẹt.
+
+## Tám màn
+
+| # | Màn | Ý mới | Cách thoát |
+|---|---|---|---|
+| 1 | Vườn nhập môn | Làm quen | Chìa |
+| 2 | Kho củi bỏ hoang | Rìu | Chìa, rìu |
+| 3 | Thành cổ | Cửa then | Chìa, rìu |
+| 4 | Vườn tượng | Cần gạt, tượng làm mốc | Cần gạt, chìa |
+| 5 | Giếng cổ | Hai bản đồ | Giếng, chìa |
+| 6 | Hành lang gió | Tường giả | Cần gạt, bí mật |
+| 7 | Vườn nửa đêm | Bắt đầu ban đêm | Giếng, rìu |
+| 8 | Đại mê cung | Tổng hợp | Chìa, rìu, cần gạt, bí mật |
+
+Chơi tự do: độ khó Vừa và Khó thêm cần gạt trong hầm ngục, thêm giếng trong khu vườn.
+
+## Hình ảnh
+
+- Tia sáng rọi từ miệng giếng, bụi trong nắng, mạng nhện, rêu và dây leo trong hầm.
+- Tượng đá và đài nước làm mốc trong vườn.
+- Đo lại tốc độ sau mỗi phần; bóng đổ và số lượt vẽ là hai thứ tốn nhất.
+
+## Không làm
+
+Kẻ địch, cốt truyện, tải thêm mô hình hoặc thư viện.

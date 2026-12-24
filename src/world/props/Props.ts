@@ -1,14 +1,17 @@
 import * as THREE from 'three';
-import { CELL } from '../../config';
+import { CELL, WELL } from '../../config';
 import type { GroundTool, Objectives } from '../../core/Objectives';
 import { DX, DY } from '../../maze/generate';
-import type { LevelPlan } from '../../maze/placement';
+import { toolSpot, type Lever, type LevelPlan } from '../../maze/placement';
 import { createRng } from '../../maze/rng';
 import { roomCells } from '../../maze/rooms';
 import { isDoor } from '../MazeMesh';
 import { propParts } from '../models';
 import type { World } from '../themes/theme';
 import { BoltDoor, IronGate, WoodDoor, type Door } from './doors';
+import { LeverPost, SecretWall, SlabDoor } from './mechanisms';
+import { buildStatues, PLINTH, statueSpots } from './statues';
+import { Shaft, Well } from './well';
 import { DECOR_RADIUS, decorMeshes, placeDecor } from './decor';
 import { halo, mesh } from './parts';
 import { createTool } from './tools';
@@ -25,6 +28,9 @@ export class Props {
   readonly solids: [x: number, z: number, halfX: number, halfZ: number][] = [];
   private readonly passages: Passage[] = [];
   private readonly wood: WoodDoor | null = null;
+  private readonly levers: LeverPost[];
+  private readonly well: Well | null = null;
+  private readonly shaft: Shaft | null = null;
   private readonly tools: { tool: GroundTool; model: THREE.Group; body: THREE.Group }[];
   private readonly splinters: THREE.InstancedMesh;
   private readonly sparks = Array.from({ length: SPLINTERS }, () => ({ at: new THREE.Vector3(0, -9, 0), v: new THREE.Vector3(), life: 0 }));
@@ -32,7 +38,8 @@ export class Props {
   private readonly q = new THREE.Quaternion();
   private readonly e = new THREE.Euler();
 
-  constructor(private readonly plan: LevelPlan, world: World, private readonly objectives: Objectives) {
+  /** `rope`: chỗ dây thả xuống và màu trời trên miệng giếng, khi đây là hầm dưới giếng. */
+  constructor(private readonly plan: LevelPlan, world: World, private readonly objectives: Objectives, rope: { x: number; z: number; sky: THREE.Color } | null = null) {
     const { maze } = plan;
     const add = (door: Door, cell: number, dir: number) => {
       this.passages.push({ door, cell, dir, opened: false });
@@ -40,9 +47,32 @@ export class Props {
     };
     for (const { kind, cell, dir } of plan.routes) {
       if (kind === 'axe') add(this.wood = new WoodDoor(world, maze, cell, dir), cell, dir);
+      else if (kind === 'levers') add(new SlabDoor(world, maze, cell, dir, plan.levers, objectives.down), cell, dir);
+      else if (kind === 'secret') add(new SecretWall(world, maze, cell, dir), cell, dir);
       else add(new IronGate(world, maze, cell, dir), cell, dir);
     }
     for (const { cell, dir } of plan.bolts) add(new BoltDoor(world, maze, cell, dir), cell, dir);
+
+    this.levers = plan.levers.map((lever) => {
+      const at = toolSpot(plan, lever);
+      const post = new LeverPost(lever, at, world.gateMaterial);
+      this.solids.push([at.x, at.z, 0.26, 0.26]);
+      this.group.add(post.group);
+      return post;
+    });
+    if (plan.well) {
+      const [x, z] = [maze.x(plan.well.cell) * CELL, maze.y(plan.well.cell) * CELL];
+      this.group.add((this.well = new Well(x, z, world.gateMaterial)).group);
+      this.solids.push([x, z, WELL.radius, WELL.radius]);
+    }
+    if (rope) {
+      this.group.add((this.shaft = new Shaft(rope.x, rope.z, world.wallHeight, world.gateMaterial, rope.sky)).group);
+      this.solids.push([rope.x, rope.z, 0.16, 0.16]);
+    }
+    if (!world.ceiling) {
+      this.group.add(buildStatues(plan, world.gateMaterial));
+      this.solids.push(...statueSpots(plan).map(({ x, z }): [number, number, number, number] => [x, z, PLINTH, PLINTH]));
+    }
 
     const chipWood = new THREE.MeshStandardMaterial({ color: 0xd9a868, roughness: 0.9, emissive: 0x6a4218, emissiveIntensity: 0.35 });
     this.tools = objectives.tools.map((tool, i) => {
@@ -52,6 +82,7 @@ export class Props {
       model.children[1].position.y = 0.25;
       this.group.add(model);
       if (tool.kind === 'axe') this.group.add(...this.woodpile(plan.tools[i], tool));
+      else this.group.add(mesh(new THREE.CylinderGeometry(0.27, 0.32, 0.42, 12), new THREE.MeshStandardMaterial({ color: 0x5b4029, roughness: 1 }), tool.x, 0.21, tool.z));
       return { tool, model, body };
     });
     this.group.add(this.chipTrail(chipWood));
@@ -125,6 +156,9 @@ export class Props {
     }
   }
 
+  /** Vừa gạt cần này nhưng sai thứ tự. */
+  rejectLever(lever: Lever) { this.levers.find((l) => l.lever === lever)?.nudge(); }
+
   /** Cập nhật cửa; trả về các cạnh vừa thông để mở va chạm. */
   update(dt: number): { cell: number; dir: number }[] {
     const cleared: Passage[] = [];
@@ -140,10 +174,17 @@ export class Props {
       if (p.opened && p.door.passable && !before) cleared.push(p);
     });
 
+    for (const post of this.levers) post.update(dt, this.objectives.down.has(post.lever));
+    this.well?.update(this.objectives.tied);
+    this.shaft?.update(dt);
+
     for (const { tool, model, body } of this.tools) {
-      model.visible = tool !== this.objectives.held;
+      model.visible = tool !== this.objectives.held && this.objectives.tools.includes(tool);
       model.position.set(tool.x, 0, tool.z);
-      if (tool.untouched) {
+      if (tool.kind === 'rope') {
+        body.position.y = tool.untouched ? 0.53 : 0.11;
+        body.rotation.set(0, 0, 0);
+      } else if (tool.untouched) {
         // Cắm xiên trên gốc cây.
         body.position.set(0.12, 0.86, 0.2);
         body.rotation.set(-2.25, 0, 0);

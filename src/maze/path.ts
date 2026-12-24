@@ -23,6 +23,31 @@ export function distancesFrom(maze: Maze, from: number): Int32Array {
   return dist;
 }
 
+/** Bộ nhớ dùng lại giữa các lần gọi `stepsBetween`; `seen[ô] === lượt` nghĩa là đã tới. */
+let seen = new Int32Array(0);
+let queue = new Int32Array(0);
+let turn = 0;
+
+/** Số ô từ `from` tới `to`, dừng ngay khi tới nơi; -1 nếu không tới được. */
+export function stepsBetween({ walls, width, size }: Maze, from: number, to: number): number {
+  if (seen.length < size) { seen = new Int32Array(size); queue = new Int32Array(size); turn = 0; }
+  turn++;
+  queue[0] = from;
+  seen[from] = turn;
+  for (let head = 0, tail = 1, steps = 0; head < tail; steps++) {
+    for (const end = tail; head < end; head++) {
+      const cell = queue[head];
+      if (cell === to) return steps;
+      const w = walls[cell];
+      if (!(w & 1) && seen[cell - width] !== turn) { seen[cell - width] = turn; queue[tail++] = cell - width; }
+      if (!(w & 2) && seen[cell + 1] !== turn) { seen[cell + 1] = turn; queue[tail++] = cell + 1; }
+      if (!(w & 4) && seen[cell + width] !== turn) { seen[cell + width] = turn; queue[tail++] = cell + width; }
+      if (!(w & 8) && seen[cell - 1] !== turn) { seen[cell - 1] = turn; queue[tail++] = cell - 1; }
+    }
+  }
+  return -1;
+}
+
 /** Các ô trên một đường đi ngắn nhất, gồm cả hai đầu. */
 export function pathBetween(maze: Maze, from: number, to: number): number[] {
   const dist = distancesFrom(maze, to);

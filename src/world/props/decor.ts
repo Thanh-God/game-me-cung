@@ -21,7 +21,8 @@ const PER_ROOM = 2;
 
 /** Bày thùng, hòm sát tường các phòng và vài ngõ cụt; cùng màn luôn ra cùng cách bày. */
 export function placeDecor(plan: LevelPlan): Decor[] {
-  const { maze, rooms, tools, start, seed } = plan;
+  const { maze, rooms, start, seed } = plan;
+  const tools = [...plan.tools, ...plan.levers];
   const rng = createRng(seed ^ 0xdec0);
   const list: Decor[] = [];
   const put = (cells: number[], count: number) => {
@@ -38,7 +39,7 @@ export function placeDecor(plan: LevelPlan): Decor[] {
   // Phòng để rìu đã có đống củi.
   for (const room of rooms) {
     const cells = roomCells(maze, room);
-    if (!tools.some((t) => cells.includes(t.cell))) put(cells, PER_ROOM);
+    if (!plan.tools.some((t) => t.kind === 'axe' && cells.includes(t.cell))) put(cells.filter((c) => !tools.some((t) => t.cell === c)), PER_ROOM);
   }
   const deadEnds = Array.from({ length: maze.size }, (_, c) => c)
     .filter((c) => c !== start && maze.exits(c).length === 1 && !tools.some((t) => t.cell === c));

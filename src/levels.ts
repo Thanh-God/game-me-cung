@@ -3,12 +3,15 @@ import { DIFFICULTIES, type DifficultyId, type ThemeId } from './config';
 /** Các cách thoát khỏi mê cung. */
 export type RouteKind = 'keys' | 'axe' | 'levers' | 'rope' | 'secret';
 /** Công cụ cầm ở tay trái, mỗi lần chỉ một món. */
-export type ToolKind = 'axe' | 'rope' | 'hook' | 'grapple';
+export type ToolKind = 'axe' | 'rope';
+/** Ký hiệu khắc trên cần gạt. */
+export type SymbolId = 'sun' | 'moon' | 'star' | 'wave';
 
 export const ROUTE_LABELS: Record<RouteKind, string> = {
-  keys: 'Cổng sắt', axe: 'Cửa gỗ', levers: 'Cửa đá', rope: 'Dây thừng', secret: 'Lối bí mật',
+  keys: 'Cổng sắt', axe: 'Cửa gỗ', levers: 'Cửa đá', rope: 'Đáy giếng', secret: 'Lối bí mật',
 };
-export const TOOL_LABELS: Record<ToolKind, string> = { axe: 'Rìu', rope: 'Dây thừng', hook: 'Móc sắt', grapple: 'Dây móc' };
+export const TOOL_LABELS: Record<ToolKind, string> = { axe: 'Rìu', rope: 'Dây thừng' };
+export const SYMBOL_LABELS: Record<SymbolId, string> = { sun: 'Mặt trời', moon: 'Mặt trăng', star: 'Ngôi sao', wave: 'Con sóng' };
 
 /** Những gì bộ sinh mê cung cần biết. */
 export interface LevelSpec {
@@ -23,6 +26,12 @@ export interface LevelSpec {
   rooms: number;
   /** Số cửa then làm đường tắt. */
   bolts: number;
+  /** Số cần gạt, chỉ dùng khi có cách thoát `levers`. */
+  levers?: number;
+  /** Giờ bắt đầu ở khu vườn, nếu khác mặc định. */
+  hour?: number;
+  /** Hầm ngục dưới đáy giếng, bắt buộc khi có cách thoát `rope`; hầm chỉ có đúng một lối ra. */
+  below?: LevelSpec;
 }
 
 export interface JourneyLevel extends LevelSpec {
@@ -53,10 +62,43 @@ export const LEVELS: readonly JourneyLevel[] = [
     idea: 'Cửa then chỉ mở được từ một phía, nhưng mở rồi thì thành đường tắt.',
     size: 12, keys: 4, torchSeconds: 80, fuel: true, routes: ['keys', 'axe'], rooms: 3, bolts: 2,
   },
+  {
+    id: 'vuon-tuong', name: 'Vườn tượng', theme: 'garden', seed: 14, minimap: true,
+    idea: 'Những cần gạt nghe theo một thứ tự. Nhớ đường bằng các bức tượng.',
+    size: 12, keys: 4, torchSeconds: 90, fuel: false, routes: ['keys', 'levers'], levers: 3, rooms: 4, bolts: 0,
+  },
+  {
+    id: 'gieng-co', name: 'Giếng cổ', theme: 'garden', seed: 2, minimap: true,
+    idea: 'Giữa vườn có một cái giếng cạn. Dưới đó không chỉ có bóng tối.',
+    size: 12, keys: 4, torchSeconds: 90, fuel: false, routes: ['keys', 'rope'], rooms: 2, bolts: 1,
+    below: { size: 8, keys: 0, torchSeconds: 80, fuel: true, routes: ['levers'], levers: 3, rooms: 1, bolts: 0 },
+  },
+  {
+    id: 'hanh-lang-gio', name: 'Hành lang gió', theme: 'dungeon', seed: 2, minimap: true,
+    idea: 'Hầm kín mà vẫn có gió. Gió từ đâu tới?',
+    size: 14, keys: 0, torchSeconds: 75, fuel: true, routes: ['levers', 'secret'], levers: 4, rooms: 3, bolts: 2,
+  },
+  {
+    id: 'vuon-nua-dem', name: 'Vườn nửa đêm', theme: 'garden', seed: 5, minimap: true, hour: 21.5,
+    idea: 'Đêm nay trời đầy sao. Không có chiếc chìa khóa nào cả.',
+    size: 14, keys: 0, torchSeconds: 90, fuel: false, routes: ['axe', 'rope'], rooms: 3, bolts: 2,
+    below: { size: 9, keys: 3, torchSeconds: 75, fuel: true, routes: ['keys'], rooms: 1, bolts: 1 },
+  },
+  {
+    id: 'dai-me-cung', name: 'Đại mê cung', theme: 'dungeon', seed: 18, minimap: true,
+    idea: 'Bốn lối ra. Lối ngắn nhất không ai chỉ cho bạn.',
+    size: 18, keys: 5, torchSeconds: 65, fuel: true, routes: ['keys', 'axe', 'levers', 'secret'], levers: 4, rooms: 4, bolts: 2,
+  },
 ];
 
 /** Chơi tự do: mê cung ngẫu nhiên theo độ khó. */
 export function freeSpec(difficulty: DifficultyId, theme: ThemeId): LevelSpec {
   const { size, keys, torchSeconds, axe, bolts } = DIFFICULTIES[difficulty];
-  return { size, keys, torchSeconds, fuel: theme === 'dungeon', routes: axe ? ['keys', 'axe'] : ['keys'], rooms: Math.round(size / 6), bolts };
+  const spec: LevelSpec = { size, keys, torchSeconds, fuel: theme === 'dungeon', routes: ['keys'], rooms: Math.round(size / 6), bolts };
+  if (!axe) return spec;
+  if (theme === 'dungeon') return { ...spec, routes: ['keys', 'axe', 'levers'], levers: 3 };
+  return {
+    ...spec, routes: ['keys', 'axe', 'rope'],
+    below: { size: Math.round(size / 2), keys: 3, torchSeconds, fuel: true, routes: ['keys'], rooms: 1, bolts: 0 },
+  };
 }
