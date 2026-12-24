@@ -200,7 +200,10 @@ export async function kiemTra() {
   const check = (ten, dat, chiTiet) => results.push({ ten, dat, chiTiet });
   const near = (a, b, slack) => Math.abs(a - b) <= slack;
 
-  await begin('gieng-co');
+  const loading = begin('gieng-co');
+  // Rời cửa sổ lúc đang tải: chỉ được tạm dừng một lần, ngay sau khi tải xong.
+  game.pause();
+  await loading;
   const garden = game.level;
   const auto = game.input.autoRun;
   const huds = await spy(game.ui, 'updateHud', () => grab('rope'));
@@ -214,6 +217,8 @@ export async function kiemTra() {
   let before = game.seconds;
   const heard = await spy(game.sound, 'play', () => climb(() => ['KeyF', 'KeyH', 'KeyR'].forEach(tap)));
   check('leo xuống được', game.level !== garden);
+  check('không tự tạm dừng sau khi leo', game.screen === 'playing', game.screen);
+  if (game.screen === 'paused') game.resume();
   check('phím F, H, R không lọt vào lúc đang tải hầm',
     !garden.marks.list.length && game.input.autoRun === auto && !heard.some(([id]) => id === 'hint' || id === 'chalk'), heard.flat().join(', '));
   check('leo xuống tốn 3 giây', near(game.seconds - before, 3, 0.1), (game.seconds - before).toFixed(2));

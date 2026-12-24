@@ -281,6 +281,7 @@ export class Game {
     this.showDragHint();
     // Người chơi đã chuyển sang cửa sổ khác trong lúc tải.
     if (this.pauseAfterLoad || document.hidden) this.pause();
+    this.pauseAfterLoad = false;
   }
 
   private pause() {
