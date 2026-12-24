@@ -14,3 +14,8 @@ export function mix(level: number) {
   const t = Math.max(0, Math.min(1, level));
   return { day: Math.sqrt(1 - t), night: Math.sqrt(t) };
 }
+
+/** Xa hơn chừng này mét thì không còn nghe đài nước. */
+export const WATER_REACH = 16;
+/** Độ to của đài nước theo khoảng cách: 1 khi đứng sát bể, giảm nhanh rồi tắt hẳn. */
+export const waterLevel = (distance: number) => Math.max(0, Math.min(1, 1 - (distance - 1.4) / (WATER_REACH - 1.4))) ** 2;

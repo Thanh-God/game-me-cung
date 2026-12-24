@@ -1,9 +1,10 @@
 import type { Sound } from '../contracts';
 import type { ThemeId } from '../config';
-import { Layer, samples } from './synth';
+import { Layer, rand, samples } from './synth';
 import { dungeon, garden } from './ambience';
 import { step, effect } from './effects';
 import { creature } from './creatures';
+import { waterLevel } from './schedule';
 
 function mixer(ctx: AudioContext) {
   const buffers = samples(ctx);
@@ -37,11 +38,41 @@ function mixer(ctx: AudioContext) {
     slit.pan.setTargetAtTime(pan, ctx.currentTime, .09);
     wind.fade(level, .16);
   }
+  let brook: Layer | undefined;
+  let flow: ReturnType<Layer['noise']>[] = [];
+  let side = 0, nextDrop = 0;
+  function water(at: { distance: number; pan: number } | null) {
+    const level = at ? waterLevel(at.distance) : 0;
+    if (!at || !scene || paused || level <= 0) {
+      brook?.close(.12);
+      brook = undefined;
+      flow = [];
+      return;
+    }
+    if (!brook) {
+      brook = make();
+      brook.bus.gain.value = 0;
+      // Ba dải: nước dồn trong bể, màn nước đổ và tia nước lao xao.
+      flow = [brook.noise(260, .3, 0, { low: true }), brook.noise(850, .26, 0, { q: .6 }), brook.noise(2900, .1, 0, { q: .7 })];
+      nextDrop = 0;
+    }
+    // Đứng sát thì tiếng ở khắp quanh mình, ra xa mới rõ hướng.
+    side = at.pan * Math.min(.8, at.distance / 6);
+    for (const voice of flow) voice.pan.setTargetAtTime(side, ctx.currentTime, .09);
+    brook.fade(level, .16);
+  }
+  function drip() {
+    if (!brook || elapsed < nextDrop) return;
+    nextDrop = elapsed + rand(.05, .24);
+    const hz = rand(520, 1500);
+    brook.tone(hz, rand(.02, .06), rand(.04, .09), { end: hz * rand(1.15, 1.6), pan: Math.max(-1, Math.min(1, side + rand(-.2, .2))) });
+  }
   function gain() {
     master.gain.setTargetAtTime(paused ? 0 : volume, ctx.currentTime, .015);
   }
   function stop() {
     draft(0, 0);
+    water(null);
     window.clearInterval(timer);
     timer = undefined;
     scene?.stop();
@@ -60,15 +91,17 @@ function mixer(ctx: AudioContext) {
       last = ctx.currentTime;
       elapsed += dt;
       slit?.frequency.setTargetAtTime(740 + 75 * Math.sin(elapsed * .93) + 32 * Math.sin(elapsed * 1.7), last, .28);
+      flow[1]?.frequency.setTargetAtTime(850 + 110 * Math.sin(elapsed * 1.3) + 60 * Math.sin(elapsed * 3.1), last, .2);
+      drip();
       scene.tick(elapsed, dt);
     }, 48);
   }
   return {
-    start, stop, draft,
+    start, stop, draft, water,
     volume(v: number) { volume = v; gain(); },
     pause(v: boolean) {
       paused = v;
-      if (v) draft(0, 0);
+      if (v) { draft(0, 0); water(null); }
       last = ctx.currentTime;
       gain();
     },
@@ -110,6 +143,7 @@ export function createSound(): Sound {
     setVolume(v) { volume = v; audio?.volume(v); },
     setFire: v => audio?.fire(v),
     setDraft: (level, pan) => audio?.draft(level, pan),
+    setWater: at => audio?.water(at),
     setNight: v => audio?.night(v),
     setPaused: v => audio?.pause(v),
     startAmbience: theme => audio?.start(theme),

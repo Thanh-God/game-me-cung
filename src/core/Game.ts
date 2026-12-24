@@ -153,6 +153,7 @@ export class Game {
     const { yaw } = from.rig;
     this.sound.play('climb');
     this.sound.setDraft(0, 0);
+    this.sound.setWater(null);
     this.loading = true;
     this.input.enabled = false;
     try {
@@ -477,6 +478,7 @@ export class Game {
     if (this.loading || level !== this.level) return;
     const draft = level.draft;
     sound.setDraft(draft.level, draft.pan);
+    sound.setWater(level.water);
 
     for (const { id, pan, distance } of level.cries()) sound.creature(id, pan, distance);
 

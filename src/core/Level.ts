@@ -138,6 +138,19 @@ export class Level {
     return { level, pan: (dx * Math.cos(this.rig.yaw) - dz * Math.sin(this.rig.yaw)) / away, x: (-dx / away) * level, z: (-dz / away) * level };
   }
 
+  /** Đài nước gần nhất: cách bao xa và ở bên nào so với hướng nhìn. */
+  get water() {
+    let nearest: { distance: number; pan: number } | null = null;
+    for (const p of this.props.springs) {
+      const dx = p.x - this.player.position.x;
+      const dz = p.z - this.player.position.z;
+      const distance = Math.hypot(dx, dz);
+      if (nearest && nearest.distance <= distance) continue;
+      nearest = { distance, pan: (dx * Math.cos(this.rig.yaw) - dz * Math.sin(this.rig.yaw)) / Math.max(1, distance) };
+    }
+    return nearest;
+  }
+
   setShadows(size: number) {
     this.world.setShadows(size > 0, Math.max(size, 256));
     this.torch.setShadows(size > 0, Math.max(size, 256));

@@ -7,8 +7,9 @@ import { createRng } from '../src/maze/rng';
 import { TorchFuel } from '../src/player/TorchFuel';
 
 describe('va chạm', () => {
-  it('đi lung tung rất nhanh vẫn không xuyên tường', () => {
-    for (let seed = 0; seed < 40; seed++) {
+  // Chia 40 mê cung thành bốn phần để máy bận cũng không quá giờ.
+  it.each([0, 10, 20, 30])('đi lung tung rất nhanh vẫn không xuyên tường (10 mê cung từ seed %i)', (first) => {
+    for (let seed = first; seed < first + 10; seed++) {
       const { maze, start } = createLevel(seed, freeSpec('easy', 'garden'));
       const collider = new MazeCollider(maze);
       const rng = createRng(seed);

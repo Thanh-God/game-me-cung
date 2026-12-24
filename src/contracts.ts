@@ -166,6 +166,8 @@ export interface Sound {
   setFire(level: number): void;
   /** Gió lùa qua khe tường giả: `level` 0..1 (0 = không nghe thấy), `pan` -1 trái .. 1 phải; gọi mỗi khung hình. */
   setDraft(level: number, pan: number): void;
+  /** Tiếng đài nước: `distance` tính bằng mét, `pan` từ -1 (trái) tới 1 (phải); null khi không có đài nước. */
+  setWater(at: { distance: number; pan: number } | null): void;
   /** 0 = ban ngày, 1 = đêm hẳn; chỉ dùng ở khu vườn, được gọi mỗi khung hình. */
   setNight(level: number): void;
   setPaused(paused: boolean): void;
