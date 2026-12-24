@@ -24,6 +24,12 @@ export class Player {
     this.body = model ? new Explorer(model.scene, model.clips) : new BlockBody();
   }
 
+  /** Đứng khựng lại, ví dụ khi vừa leo giếng sang mê cung khác. */
+  stop() {
+    this.velocity.set(0, 0);
+    this.speed = 0;
+  }
+
   /** `yaw` là hướng nhìn của camera; `turnToCamera` cho góc nhìn thứ nhất. */
   update(dt: number, move: { x: number; y: number }, running: boolean, yaw: number, turnToCamera: boolean, load = 1) {
     const top = (running ? PLAYER.runSpeed : PLAYER.walkSpeed) * load;

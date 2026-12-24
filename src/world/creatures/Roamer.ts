@@ -119,7 +119,11 @@ export class Roamer {
     if (this.fleeing) {
       const best = next.reduce((a, b) => (far(b) + rng() * 0.5 > far(a) ? b : a));
       // Bị dồn vào ngõ cụt: nép lại, chỉ lao qua chân khi người chơi tới sát.
-      if (far(best) < far(here) && away > 2.2) this.timer = 0.3;
+      if (far(best) < far(here) && away > 2.2) {
+        this.timer = 0.3;
+        // Người chơi đã đi khỏi thì thôi sợ, nếu không nó nép ở đó mãi.
+        if (away > this.habits.shyRadius * 1.5) this.fleeing = 0;
+      }
       else this.go(best);
       return;
     }

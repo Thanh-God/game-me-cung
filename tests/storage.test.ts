@@ -52,6 +52,18 @@ it.each([null, { getItem: fail, setItem: fail }, { getItem: () => JSON.stringify
   expect(s.getRecord('garden', 'easy')).toEqual(best);
 });
 
+it('kỷ lục tạm được ghi xuống đĩa khi có chỗ trở lại, dù ván mới không nhanh hơn', () => {
+  const disk = backing();
+  let full = false;
+  const s = createStorage({ getItem: disk.getItem, setItem: (k, v) => { if (full) throw new Error(); disk.setItem(k, v); } });
+  s.submit('garden', 'easy', { seconds: 100, stars: 1 });
+  full = true;
+  expect(s.submit('garden', 'easy', { seconds: 80, stars: 2 })).toBe(true);
+  full = false;
+  expect(s.submit('garden', 'easy', { seconds: 90, stars: 2 })).toBe(false);
+  expect(createStorage(disk).getRecord('garden', 'easy')).toEqual({ seconds: 80, stars: 2 });
+});
+
 it('giữ từng kỷ lục theo màn và lối thoát qua nhiều lần lưu', () => {
   const disk = backing(), s = createStorage(disk);
   s.saveSettings({ ...DEFAULT_SETTINGS, volume: .25 });

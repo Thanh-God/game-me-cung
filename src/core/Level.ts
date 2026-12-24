@@ -366,6 +366,7 @@ export class Level {
       m.geometry?.dispose();
       for (const material of m.material ? [m.material].flat() : []) material.dispose();
       if (o instanceof THREE.InstancedMesh) o.dispose();
+      if (o instanceof THREE.SkinnedMesh) o.skeleton.dispose();
       if (o instanceof THREE.DirectionalLight || o instanceof THREE.PointLight) o.dispose();
     });
     free(this.scene);

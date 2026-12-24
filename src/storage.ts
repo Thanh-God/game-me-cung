@@ -113,9 +113,13 @@ export function createStorage(store?: Store | null): Storage {
     getRecord,
     submit(t, d, value) {
       const next = record(value);
-      if (!valid(t, d) || !next || next.seconds >= (getRecord(t, d)?.seconds ?? Infinity)) return false;
-      save(t + '.' + d, next);
-      return true;
+      if (!valid(t, d) || !next) return false;
+      const key = t + '.' + d, old = getRecord(t, d);
+      const improved = next.seconds < (old?.seconds ?? Infinity);
+      if (improved) save(key, next);
+      // Kỷ lục cũ còn nằm tạm trong bộ nhớ thì nhân dịp này thử ghi xuống đĩa.
+      else if (old && memory.has(key)) save(key, old);
+      return improved;
     },
   };
 }

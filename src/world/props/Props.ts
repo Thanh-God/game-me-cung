@@ -172,10 +172,10 @@ export class Props {
   /** Vừa gạt cần này nhưng sai thứ tự. */
   rejectLever(lever: Lever) { this.levers.find((l) => l.lever === lever)?.nudge(); }
 
-  /** Cập nhật cửa; trả về các cạnh vừa thông để mở va chạm. */
   /** Tâm các đài nước, để phát tiếng nước đúng chỗ. */
   get springs() { return this.fountains.map((f) => f.group.position); }
 
+  /** Cập nhật cửa; trả về các cạnh vừa thông để mở va chạm. */
   update(dt: number): { cell: number; dir: number }[] {
     const cleared: Passage[] = [];
     this.passages.forEach((p, i) => {

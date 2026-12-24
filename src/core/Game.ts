@@ -151,7 +151,6 @@ export class Game {
     if (this.loading) return;
     const from = this.level;
     const { yaw } = from.rig;
-    this.sound.play('climb');
     this.sound.setDraft(0, 0);
     this.sound.setWater(null);
     this.loading = true;
@@ -177,13 +176,16 @@ export class Game {
         to.rig.setView(this.settings.view, true);
         if (to === this.well.above) to.standByWell();
         else to.rig.yaw = yaw;
+        to.player.stop();
+        // Camera dùng chung nên phải đặt lại ngay, trước khung hình kế tiếp.
+        to.update(0, null, 1);
       }
     } finally {
       this.loading = false;
       this.ui.setLoading(false);
       this.lastFrame = performance.now();
       this.input.enabled = this.screen === 'playing';
-      this.input.reset();
+      this.input.takeLook();
     }
     const { level } = this;
     level.rig.calm = this.settings.motion === 'calm';
@@ -196,6 +198,8 @@ export class Game {
     this.wasNight = level.night > 0.5;
     this.sound.stopAmbience();
     this.sound.startAmbience(level.theme);
+    // Phát sau cùng, vì dừng âm nền cũng cắt mọi hiệu ứng đang kêu.
+    this.sound.play('climb');
     const { underground } = level.stage;
     this.ui.intro(level.theme, underground ? 'Đáy giếng' : 'Trở lại vườn',
       !underground ? 'Dây vẫn buộc ở giếng.'
@@ -313,7 +317,7 @@ export class Game {
       if (this.screen === 'playing') this.pause();
       else if (this.screen === 'paused' && code === 'KeyP') this.resume();
     }
-    if (this.screen !== 'playing') return;
+    if (this.screen !== 'playing' || this.loading) return;
     if (code === 'KeyV') {
       const view = this.settings.view === 'first' ? 'third' : 'first';
       this.applySettings({ ...this.settings, view });
@@ -359,6 +363,8 @@ export class Game {
   /** Vừa có tiến triển: mục tiêu cũ xong rồi nên đom đóm cũng thôi dẫn. */
   private progressed() {
     this.lastProgress = this.seconds;
+    // Lần nhấn H sau là hỏi về mục tiêu mới, nên lại bắt đầu từ gợi ý nhẹ.
+    this.hintUntil = 0;
     this.level.lead([]);
   }
 
