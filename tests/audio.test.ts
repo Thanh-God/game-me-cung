@@ -1,7 +1,7 @@
 import { effect } from '../src/audio/effects';
 import type { Layer } from '../src/audio/synth';
 import { expect, it } from 'vitest';
-import { bpm, events, mix, pickEvent, WATER_REACH, waterLevel } from '../src/audio/schedule';
+import { bpm, events, mix, muffle, pickEvent, WATER_REACH, waterLevel } from '../src/audio/schedule';
 import { createSound } from '../src/audio/Sound';
 
 it('không lặp âm thanh vừa phát và vẫn chọn được mọi âm khác', () => {
@@ -36,6 +36,17 @@ it('tiếng nước nhỏ dần theo khoảng cách rồi tắt hẳn', () => {
   expect(waterLevel(100)).toBe(0);
 });
 
+it('càng nhiều hàng rào chắn thì tiếng nước càng nhỏ và đục, nhưng không mất hẳn', () => {
+  expect(muffle(0).gain).toBe(1);
+  for (const n of [1, 2, 3]) {
+    expect(muffle(n).gain).toBeLessThan(muffle(n - 1).gain);
+    expect(muffle(n).cutoff).toBeLessThanOrEqual(muffle(n - 1).cutoff);
+  }
+  expect(muffle(1).cutoff).toBeLessThan(muffle(0).cutoff / 2);
+  expect(muffle(9)).toEqual(muffle(3));
+  expect(muffle(9).gain).toBeGreaterThan(.1);
+});
+
 it('hoạt động an toàn khi thiếu Web Audio', () => {
   const s = createSound();
   s.startAmbience('garden');
@@ -46,7 +57,7 @@ it('hoạt động an toàn khi thiếu Web Audio', () => {
   s.setFire(0);
   s.setDraft(.6, -.5);
   s.setDraft(0, 0);
-  s.setWater({ distance: 3, pan: .4 });
+  s.setWater({ distance: 3, pan: .4, walls: 1 });
   s.setWater(null);
   s.play('torchOut');
   s.footstep('garden', true);

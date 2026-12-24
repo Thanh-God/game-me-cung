@@ -37,6 +37,30 @@ describe('va chạm', () => {
     }
   });
 
+  it('đếm đúng số lớp tường chắn giữa hai điểm, cửa mở thì thôi chắn', () => {
+    const { maze } = createLevel(3, freeSpec('easy', 'garden'));
+    const at = (c: number) => ({ x: maze.x(c) * CELL + 0.3, z: maze.y(c) * CELL - 0.2 });
+    const closed = new MazeCollider(maze);
+    // Hai ô bất kỳ cùng hàng hoặc cùng cột: đối chiếu với số tường đếm trực tiếp.
+    for (const dir of [1, 2]) {
+      for (let first = 0; first < maze.size; first++) {
+        let walls = 0;
+        for (let c = first, next = maze.neighbor(c, dir); next >= 0; c = next, next = maze.neighbor(c, dir)) {
+          if (maze.hasWall(c, dir)) walls++;
+          expect(closed.wallsBetween(at(first), at(next))).toBe(walls);
+          expect(closed.wallsBetween(at(next), at(first))).toBe(walls);
+        }
+      }
+    }
+    const collider = new MazeCollider(maze);
+    const cell = Array.from({ length: maze.size }, (_, c) => c).find((c) => maze.neighbor(c, 1) >= 0 && maze.hasWall(c, 1))!;
+    const next = maze.neighbor(cell, 1);
+    expect(collider.wallsBetween(at(cell), at(next))).toBe(1);
+    collider.open(cell, 1);
+    expect(collider.wallsBetween(at(cell), at(next))).toBe(0);
+    expect(collider.wallsBetween(at(next), at(cell))).toBe(0);
+  });
+
   it('tia camera dừng trước tường', () => {
     const { maze, start } = createLevel(3, freeSpec('easy', 'garden'));
     const collider = new MazeCollider(maze);

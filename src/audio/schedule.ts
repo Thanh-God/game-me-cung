@@ -19,3 +19,9 @@ export function mix(level: number) {
 export const WATER_REACH = 16;
 /** Độ to của đài nước theo khoảng cách: 1 khi đứng sát bể, giảm nhanh rồi tắt hẳn. */
 export const waterLevel = (distance: number) => Math.max(0, Math.min(1, 1 - (distance - 1.4) / (WATER_REACH - 1.4))) ** 2;
+
+/** Tường chắn làm tiếng nhỏ đi và mất dần âm cao; từ lớp thứ ba thì không giảm thêm. */
+export function muffle(walls: number) {
+  const n = Math.max(0, Math.min(3, walls));
+  return { gain: .55 ** n, cutoff: Math.max(600, 9000 * .25 ** n) };
+}

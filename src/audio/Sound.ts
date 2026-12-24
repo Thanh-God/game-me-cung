@@ -4,7 +4,7 @@ import { Layer, rand, samples } from './synth';
 import { dungeon, garden } from './ambience';
 import { step, effect } from './effects';
 import { creature } from './creatures';
-import { waterLevel } from './schedule';
+import { muffle, waterLevel } from './schedule';
 
 function mixer(ctx: AudioContext) {
   const buffers = samples(ctx);
@@ -38,11 +38,15 @@ function mixer(ctx: AudioContext) {
     slit.pan.setTargetAtTime(pan, ctx.currentTime, .09);
     wind.fade(level, .16);
   }
+  // Hàng rào chắn thì lọc bớt âm cao của riêng tiếng nước.
+  const hedge = ctx.createBiquadFilter();
+  hedge.connect(master);
   let brook: Layer | undefined;
   let flow: ReturnType<Layer['noise']>[] = [];
   let side = 0, nextDrop = 0;
-  function water(at: { distance: number; pan: number } | null) {
-    const level = at ? waterLevel(at.distance) : 0;
+  function water(at: Parameters<Sound['setWater']>[0]) {
+    const { gain, cutoff } = muffle(at?.walls ?? 0);
+    const level = at ? waterLevel(at.distance) * gain : 0;
     if (!at || !scene || paused || level <= 0) {
       brook?.close(.12);
       brook = undefined;
@@ -50,7 +54,9 @@ function mixer(ctx: AudioContext) {
       return;
     }
     if (!brook) {
-      brook = make();
+      brook = new Layer(ctx, buffers, hedge);
+      hedge.frequency.cancelScheduledValues(ctx.currentTime);
+      hedge.frequency.setValueAtTime(cutoff, ctx.currentTime);
       brook.bus.gain.value = 0;
       // Ba dải: nước dồn trong bể, màn nước đổ và tia nước lao xao.
       flow = [brook.noise(260, .3, 0, { low: true }), brook.noise(850, .26, 0, { q: .6 }), brook.noise(2900, .1, 0, { q: .7 })];
@@ -59,6 +65,7 @@ function mixer(ctx: AudioContext) {
     // Đứng sát thì tiếng ở khắp quanh mình, ra xa mới rõ hướng.
     side = at.pan * Math.min(.8, at.distance / 6);
     for (const voice of flow) voice.pan.setTargetAtTime(side, ctx.currentTime, .09);
+    hedge.frequency.setTargetAtTime(cutoff, ctx.currentTime, .16);
     brook.fade(level, .16);
   }
   function drip() {

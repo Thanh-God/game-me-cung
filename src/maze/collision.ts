@@ -55,6 +55,7 @@ export class MazeCollider {
       if (c < 0) continue;
       const wall = this.walls.get(c * 4 + d);
       if (!wall) continue;
+      this.walls.delete(c * 4 + d);
       const { x0, x1, z0, z1 } = wall;
       const jamb = CELL / 2 - DOORWAY / 2;
       this.perCell[c] = this.perCell[c].filter((r) => r !== wall).concat(DX[d]
@@ -67,6 +68,21 @@ export class MazeCollider {
     const cx = Math.min(this.maze.width - 1, Math.max(0, Math.round(x / CELL)));
     const cy = Math.min(this.maze.height - 1, Math.max(0, Math.round(z / CELL)));
     return this.maze.index(cx, cy);
+  }
+
+  /** Số lớp tường mà đoạn thẳng from→to đi xuyên qua; cửa đã mở thì không tính. */
+  wallsBetween(from: Vec2, to: Vec2) {
+    let count = 0;
+    // Xét lần lượt các đường lưới dọc rồi các đường lưới ngang bị cắt.
+    for (const [a, b, dir] of [['x', 'z', 1], ['z', 'x', 2]] as const) {
+      const [lo, hi] = from[a] < to[a] ? [from, to] : [to, from];
+      for (let k = Math.round(lo[a] / CELL); k < Math.round(hi[a] / CELL); k++) {
+        const t = ((k + 0.5) * CELL - lo[a]) / (hi[a] - lo[a]);
+        const at = { x: 0, z: 0, [b]: lo[b] + (hi[b] - lo[b]) * t, [a]: k * CELL };
+        if (this.walls.has(this.cellAt(at.x, at.z) * 4 + dir)) count++;
+      }
+    }
+    return count;
   }
 
   private *near(x: number, z: number) {

@@ -4,6 +4,7 @@ import type { ToolKind } from '../levels';
 import { DX, DY } from '../maze/generate';
 import { MazeCollider } from '../maze/collision';
 import { distancesFrom } from '../maze/path';
+import { FOUNTAIN_RADIUS } from '../world/props/fountain';
 import { createLevel, toolSpot, type LevelPlan } from '../maze/placement';
 import { CameraRig } from '../player/CameraRig';
 import { CHOP_IMPACT, chopAngle } from '../player/Body';
@@ -138,15 +139,20 @@ export class Level {
     return { level, pan: (dx * Math.cos(this.rig.yaw) - dz * Math.sin(this.rig.yaw)) / away, x: (-dx / away) * level, z: (-dz / away) * level };
   }
 
-  /** Đài nước gần nhất: cách bao xa và ở bên nào so với hướng nhìn. */
+  /** Đài nước gần nhất: cách bao xa, ở bên nào so với hướng nhìn và bị mấy lớp tường chắn. */
   get water() {
-    let nearest: { distance: number; pan: number } | null = null;
+    const here = this.player.position;
+    let nearest: { distance: number; pan: number; walls: number } | null = null;
     for (const p of this.props.springs) {
-      const dx = p.x - this.player.position.x;
-      const dz = p.z - this.player.position.z;
+      const dx = p.x - here.x;
+      const dz = p.z - here.z;
       const distance = Math.hypot(dx, dz);
       if (nearest && nearest.distance <= distance) continue;
-      nearest = { distance, pan: (dx * Math.cos(this.rig.yaw) - dz * Math.sin(this.rig.yaw)) / Math.max(1, distance) };
+      const away = Math.max(1, distance);
+      // Dò tới giữa và hai mép bể để tiếng đổi dần khi đi qua góc hàng rào.
+      const walls = [-FOUNTAIN_RADIUS, 0, FOUNTAIN_RADIUS]
+        .reduce((sum, s) => sum + this.collider.wallsBetween(here, { x: p.x - (dz / away) * s, z: p.z + (dx / away) * s }), 0) / 3;
+      nearest = { distance, pan: (dx * Math.cos(this.rig.yaw) - dz * Math.sin(this.rig.yaw)) / away, walls };
     }
     return nearest;
   }
