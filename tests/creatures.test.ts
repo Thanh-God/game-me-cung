@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { CELL } from '../src/config';
+import { freeSpec } from '../src/levels';
+import { MazeCollider } from '../src/maze/collision';
+import { distancesFrom, inSight } from '../src/maze/path';
+import { createLevel } from '../src/maze/placement';
+import { createRng } from '../src/maze/rng';
+import { Roamer, type Habits, type Prey } from '../src/world/creatures/Roamer';
+
+const RAT: Habits = { walk: 1.5, run: 4.8, shyRadius: 4.2, rest: [0.6, 4], spread: 1.3 };
+
+function setup(seed: number) {
+  const { maze } = createLevel(seed, freeSpec('easy', 'dungeon'));
+  const preyAt = (cell: number): Prey => ({ x: maze.x(cell) * CELL, z: maze.y(cell) * CELL, cell, distance: distancesFrom(maze, cell) });
+  return { maze, preyAt, rng: createRng(seed) };
+}
+
+describe('con vật chạy dưới đất', () => {
+  it('không bao giờ đi xuyên tường, kể cả khi bị đuổi', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const { maze, preyAt, rng } = setup(seed);
+      const collider = new MazeCollider(maze);
+      const rat = new Roamer(maze, 55, RAT, rng);
+      let prey = preyAt(0);
+      for (let i = 0; i < 6000; i++) {
+        // Người chơi nhảy tới sát con chuột đều đặn để ép nó đổi hướng giữa chừng.
+        if (i % 90 === 0) prey = preyAt(rng() < 0.5 ? rat.cell : Math.floor(rng() * maze.size));
+        const before = { x: rat.x, z: rat.z };
+        rat.update(1 / 30, prey, i % 1500 > 1000);
+        expect(collider.clearFraction(before, rat, 0.05)).toBe(1);
+      }
+    }
+  });
+
+  it('giật mình rồi chạy ra xa', () => {
+    const { maze, preyAt, rng } = setup(3);
+    const cell = Array.from({ length: maze.size }, (_, c) => c).find((c) => maze.exits(c).length === 3)!;
+    const rat = new Roamer(maze, cell, RAT, rng);
+    const prey = preyAt(cell);
+    expect(rat.update(1 / 30, prey, false)).toBe(true);
+    for (let i = 0; i < 90; i++) rat.update(1 / 30, prey, false);
+    expect(Math.hypot(rat.x - prey.x, rat.z - prey.z)).toBeGreaterThan(RAT.shyRadius);
+  });
+
+  it('khi tối thì kéo lại gần người chơi', () => {
+    const { maze, preyAt, rng } = setup(5);
+    const prey = preyAt(44);
+    const start = prey.distance.findIndex((d) => d === 6);
+    const rat = new Roamer(maze, start, RAT, rng);
+    for (let i = 0; i < 1200; i++) rat.update(1 / 30, prey, true);
+    expect(prey.distance[rat.cell]).toBeLessThanOrEqual(2);
+  });
+
+  it('tường chắn tầm nhìn', () => {
+    const { maze } = setup(2);
+    for (let c = 0; c < maze.size; c++) {
+      for (let d = 0; d < 4; d++) {
+        const n = maze.neighbor(c, d);
+        if (n >= 0) expect(inSight(maze, c, n)).toBe(!maze.hasWall(c, d));
+      }
+    }
+  });
+});

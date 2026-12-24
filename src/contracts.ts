@@ -1,0 +1,166 @@
+import type { DifficultyId, QualityId, ThemeId, ViewMode } from './config';
+import type { RouteKind, ToolKind } from './levels';
+import type { LevelPlan } from './maze/placement';
+
+/** Ranh giới giữa lõi game (core, player, world) và phần vỏ (ui, audio, storage). */
+
+export interface Settings {
+  theme: ThemeId;
+  difficulty: DifficultyId;
+  view: ViewMode;
+  quality: QualityId;
+  /** Hệ số nhân, 0.3 đến 2.5, mặc định 1. */
+  sensitivity: number;
+  /** 0 đến 1. */
+  volume: number;
+  /** `calm` bỏ lắc đầu, rung camera và thay đổi tầm nhìn khi chạy. */
+  motion: 'full' | 'calm';
+}
+
+export const DEFAULT_SETTINGS: Readonly<Settings> = {
+  theme: 'dungeon', difficulty: 'easy', view: 'third', quality: 'medium', sensitivity: 1, volume: 0.7, motion: 'full',
+};
+
+export interface GameRecord { seconds: number; stars: 1 | 2 | 3 }
+
+/** Kỷ lục từng cách thoát của từng màn hành trình; có ít nhất một cách nghĩa là đã qua màn. */
+export type Journey = Record<string, Partial<Record<RouteKind, GameRecord>>>;
+
+export interface Storage {
+  loadSettings(): Settings;
+  saveSettings(settings: Settings): void;
+  getRecord(theme: ThemeId, difficulty: DifficultyId): GameRecord | null;
+  /** Lưu nếu nhanh hơn kỷ lục cũ; trả về true khi là kỷ lục mới. */
+  submit(theme: ThemeId, difficulty: DifficultyId, record: GameRecord): boolean;
+  loadJourney(): Journey;
+  /** Giữ thời gian nhanh nhất và số sao cao nhất (có thể từ hai lần chơi khác nhau); trả về true khi nhanh hơn kỷ lục cũ của đúng cách thoát đó. */
+  submitLevel(levelId: string, route: RouteKind, record: GameRecord): boolean;
+}
+
+export type Screen = 'menu' | 'playing' | 'paused' | 'results';
+
+/** Một cách thoát người chơi đã biết tới. */
+export interface Objective { route: RouteKind; text: string; done: boolean }
+
+export interface HudState {
+  seconds: number;
+  keys: number;
+  /** 0 khi màn không dùng chìa khóa: ẩn hàng chìa. */
+  totalKeys: number;
+  /** Công cụ đang cầm. */
+  tool: ToolKind | null;
+  /** Việc làm được ngay lúc này bằng phím E, ví dụ "Nhặt rìu"; null thì ẩn. */
+  prompt: string | null;
+  /** Chỉ gồm các cách thoát đã phát hiện, theo thứ tự phát hiện. */
+  objectives: readonly Objective[];
+  /** 0..1, hoặc null khi bối cảnh không có đuốc. */
+  torch: number | null;
+  /** Đang bật chế độ tự chạy (phím R hoặc nút trên màn hình). */
+  autoRun: boolean;
+  /** Đang mang đồ nặng nên không chạy được. */
+  heavy: boolean;
+  /** Đang thực sự chạy (giữ Shift hoặc tự chạy, và có di chuyển). */
+  running: boolean;
+  /** Giờ trong ngày 0..24 ở khu vườn, hoặc null khi bối cảnh không có trời. */
+  hour: number | null;
+}
+
+export interface MinimapState {
+  plan: LevelPlan;
+  visited: ReadonlySet<number>;
+  /** Vị trí theo đơn vị ô (có phần lẻ); tâm ô (x, y) là đúng số nguyên. */
+  x: number;
+  y: number;
+  /** Radian; 0 nhìn về Bắc (-y), tăng ngược chiều kim đồng hồ. */
+  yaw: number;
+  /** Các cửa ra đã phát hiện. */
+  exits: readonly { cell: number; dir: number; route: RouteKind; open: boolean }[];
+  /** Cửa then đã gặp; then nằm ở phía `cell`. */
+  bolts: readonly { cell: number; dir: number; open: boolean }[];
+  /** Mũi tên phấn, vị trí và hướng như x, y, yaw. */
+  marks: readonly { x: number; y: number; yaw: number }[];
+  /** Công cụ đã nhìn thấy và đang nằm dưới đất, vị trí theo đơn vị ô như x, y. */
+  tools: readonly { x: number; y: number; kind: ToolKind }[];
+}
+
+export interface ResultState extends GameRecord {
+  theme: ThemeId;
+  difficulty: DifficultyId;
+  newRecord: boolean;
+  best: GameRecord;
+  parSeconds: number;
+  route: RouteKind;
+  /** Đã nhờ đom đóm dẫn đường nên số sao bị giới hạn. */
+  hinted: boolean;
+  /** null khi chơi tự do. */
+  journey: {
+    levelId: string;
+    /** Số cách thoát đã từng dùng, tính cả lần này, và tổng số cách của màn. */
+    found: number;
+    total: number;
+    /** Màn kế tiếp; null khi đây là màn cuối. */
+    nextId: string | null;
+    /** Lần thắng này vừa mở khóa màn kế tiếp. */
+    unlocked: boolean;
+  } | null;
+}
+
+export interface UiCallbacks {
+  /** Lõi game đã nhận cài đặt mới nhất qua onSettings trước lời gọi này. */
+  onPlay(): void;
+  /** Chơi một màn hành trình đã mở khóa. */
+  onPlayLevel(levelId: string): void;
+  /** Đổi cảnh nền của menu theo màn hành trình đang chọn. */
+  onPreview(theme: ThemeId): void;
+  onResume(): void;
+  /** Chơi lại đúng mê cung vừa rồi. */
+  onRetry(): void;
+  /** Mê cung mới, cùng cài đặt; chỉ dùng cho chơi tự do. */
+  onNewMaze(): void;
+  onMenu(): void;
+  /** Bật/tắt tự chạy bằng nút trên HUD. */
+  onToggleRun(): void;
+  /** Gọi ngay khi người chơi đổi bất kỳ cài đặt nào. */
+  onSettings(settings: Settings): void;
+}
+
+export interface Ui {
+  show(screen: Screen): void;
+  /** Đồng bộ các ô chọn khi cài đặt đổi từ bên ngoài (phím V). */
+  setSettings(settings: Settings): void;
+  /** Bắt đầu một ván: đổi màu theo bối cảnh và hiện tên màn cùng mục tiêu trong vài giây. */
+  intro(theme: ThemeId, title: string, text: string): void;
+  updateHud(state: HudState): void;
+  /** null = ẩn bản đồ. Được gọi khoảng 15 lần/giây. */
+  updateMinimap(state: MinimapState | null): void;
+  toast(message: string, seconds?: number): void;
+  /** Điền kết quả và tự chuyển sang màn hình 'results'. */
+  showResults(result: ResultState): void;
+  setLoading(loading: boolean): void;
+}
+
+export type SoundEffect = 'key' | 'wood' | 'oil' | 'gate' | 'locked' | 'torchOut' | 'win' | 'click'
+  /** Nhặt và đặt công cụ; rìu chém vào cửa gỗ; cửa gỗ vỡ tung; rút then và cửa nặng kẽo kẹt mở. */
+  | 'pickup' | 'drop' | 'chop' | 'doorBreak' | 'bolt'
+  /** Vạch phấn lên nền; tiếng chuông nhẹ khi xin gợi ý. */
+  | 'chalk' | 'hint';
+
+/** Tiếng của con vật; `wings` dùng cho mọi loài biết bay. */
+export type CreatureSound = 'rat' | 'ratRun' | 'bats' | 'wings' | 'spider' | 'spiderDrop' | 'crow' | 'owl' | 'rabbit' | 'fox';
+
+export interface Sound {
+  /** Phải gọi trong một thao tác của người dùng; gọi nhiều lần không sao. */
+  unlock(): void;
+  setVolume(volume: number): void;
+  startAmbience(theme: ThemeId): void;
+  stopAmbience(): void;
+  /** 0..1: tiếng lửa theo độ sáng đuốc, gọi mỗi khung hình; 0 = đuốc tắt, bắt đầu âm thanh bóng tối. */
+  setFire(level: number): void;
+  /** 0 = ban ngày, 1 = đêm hẳn; chỉ dùng ở khu vườn, được gọi mỗi khung hình. */
+  setNight(level: number): void;
+  setPaused(paused: boolean): void;
+  footstep(theme: ThemeId, running: boolean): void;
+  play(effect: SoundEffect): void;
+  /** Tiếng con vật tại chỗ của nó: `pan` -1 trái .. 1 phải so với hướng nhìn, `distance` tính bằng mét. */
+  creature(id: CreatureSound, pan: number, distance: number): void;
+}

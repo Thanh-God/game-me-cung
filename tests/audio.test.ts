@@ -1,0 +1,63 @@
+import { effect } from '../src/audio/effects';
+import type { Layer } from '../src/audio/synth';
+import { expect, it } from 'vitest';
+import { bpm, events, mix, pickEvent } from '../src/audio/schedule';
+import { createSound } from '../src/audio/Sound';
+
+it('không lặp âm thanh vừa phát và vẫn chọn được mọi âm khác', () => {
+  for (const prev of [undefined, ...events]) {
+    const found = new Set(Array.from({ length: 100 }, (_, i) => pickEvent(prev, i / 100)));
+    expect(found).toEqual(new Set(events.filter(e => e !== prev)));
+  }
+});
+
+it('nhịp tim tăng dần và có giới hạn', () => {
+  expect(bpm(0)).toBe(54);
+  expect(bpm(10)).toBeGreaterThan(bpm(0));
+  expect(bpm(60)).toBeGreaterThan(bpm(10));
+  expect(bpm(600)).toBeLessThanOrEqual(78);
+});
+
+it('chuyển ngày đêm giữ tổng công suất', () => {
+  expect(mix(-1)).toEqual({ day: 1, night: 0 });
+  expect(mix(2)).toEqual({ day: 0, night: 1 });
+  for (const t of [.1, .5, .8]) {
+    const { day, night } = mix(t);
+    expect(day ** 2 + night ** 2).toBeCloseTo(1);
+  }
+});
+
+it('hoạt động an toàn khi thiếu Web Audio', () => {
+  const s = createSound();
+  s.startAmbience('garden');
+  s.unlock();
+  s.setVolume(.7);
+  s.startAmbience('dungeon');
+  s.setNight(1);
+  s.setFire(0);
+  s.play('torchOut');
+  s.footstep('garden', true);
+  s.setPaused(true);
+  s.stopAmbience();
+});
+
+it.each(['pickup', 'drop', 'chop', 'doorBreak', 'bolt'] as const)('lên lịch hiệu ứng %s có cả âm sắc và tiếng động', id => {
+  const events: number[] = [];
+  function voice(hz: number, volume: number, duration: number, { delay = 0 } = {}) {
+    expect(hz).toBeGreaterThan(0);
+    expect(volume).toBeGreaterThan(0);
+    expect(duration).toBeGreaterThan(0);
+    expect(delay).toBeGreaterThanOrEqual(0);
+    events.push(delay);
+  }
+  let notes = 0, noises = 0;
+  const layer = {
+    tone(...args: Parameters<typeof voice>) { notes++; voice(...args); },
+    noise(...args: Parameters<typeof voice>) { noises++; voice(...args); },
+  };
+  effect(layer as unknown as Layer, id);
+  expect(notes).toBeGreaterThan(0);
+  expect(noises).toBeGreaterThan(0);
+  expect(Math.min(...events)).toBe(0);
+  expect(Math.max(...events)).toBeGreaterThan(id === 'bolt' ? 1.5 : id === 'doorBreak' ? .9 : .05);
+});
