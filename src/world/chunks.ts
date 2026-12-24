@@ -14,7 +14,7 @@ function baked({ geometry, matrix, tint }: Copy) {
 
 /**
  * Gom các bản sao gần nhau thành từng mảng vuông cạnh `size`, để mảng ngoài khung hình
- * hoặc xa hơn `see` mét thì khỏi vẽ.
+ * hoặc xa hơn `see` mét thì khỏi vẽ. Mảng gần vẽ trước để phần bị che ở mảng xa khỏi phải tô.
  * `fuse` đúc mỗi mảng thành một khối: tốn bộ nhớ hơn nhưng chỉ còn một lượt vẽ, hợp với hình ít mặt.
  */
 export function chunked(copies: Copy[], size: number, see: number, fuse = false) {
@@ -52,7 +52,11 @@ export function chunked(copies: Copy[], size: number, see: number, fuse = false)
   return {
     group,
     update(focus: THREE.Vector3) {
-      for (const a of areas.values()) a.group.visible = Math.hypot(a.x - focus.x, a.z - focus.z) < reach;
+      for (const a of areas.values()) {
+        const distance = Math.hypot(a.x - focus.x, a.z - focus.z);
+        a.group.visible = distance < reach;
+        a.group.renderOrder = distance;
+      }
     },
   };
 }

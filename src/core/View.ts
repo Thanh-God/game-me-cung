@@ -21,6 +21,15 @@ if (chunk.includes(FALLOFF)) {
   console.warn('Không tìm thấy công thức suy giảm ánh sáng; phiên bản three.js có thể đã đổi.');
 }
 
+// Bỏ qua đèn không chiếu tới điểm đang tô; mặc định three.js vẫn tính đủ vật liệu cho nó rồi nhân với 0.
+const EACH_POINT = /(getPointLightInfo\([\s\S]*?)(RE_Direct\( directLight)/;
+const lights = THREE.ShaderChunk.lights_fragment_begin;
+if (EACH_POINT.test(lights)) {
+  THREE.ShaderChunk.lights_fragment_begin = lights.replace(EACH_POINT, '$1if ( directLight.visible ) $2');
+} else {
+  console.warn('Không tìm thấy vòng lặp đèn điểm; phiên bản three.js có thể đã đổi.');
+}
+
 /** Renderer, camera và hiệu ứng hậu kỳ. */
 export class View {
   readonly renderer: THREE.WebGLRenderer;

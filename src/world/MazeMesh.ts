@@ -72,7 +72,15 @@ export function buildWalls(
     pillars.setMatrixAt(i, m.makeTranslation(x, height / 2, z));
     pillars.setColorAt(i, shade(i));
   });
+  // Ghi độ sâu của tường trước mọi thứ khác: những gì khuất sau tường khỏi phải tô.
+  // Lùi nhẹ ra sau để không tranh chỗ với chính mặt tường được tô sau đó.
+  const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   for (const mesh of [walls, pillars]) {
+    const mask = new THREE.InstancedMesh(mesh.geometry, depthOnly, mesh.count);
+    mask.instanceMatrix = mesh.instanceMatrix;
+    mask.frustumCulled = false;
+    mask.renderOrder = -2;
+    group.add(mask);
     mesh.castShadow = mesh.receiveShadow = true;
     // Mê cung bao quanh người chơi nên luôn có phần nằm trong khung hình.
     mesh.frustumCulled = false;
