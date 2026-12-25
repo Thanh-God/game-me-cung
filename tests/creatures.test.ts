@@ -18,6 +18,8 @@ function setup(seed: number) {
 
 describe('con vật chạy dưới đất', () => {
   it('không bao giờ đi xuyên tường, kể cả khi bị đuổi', () => {
+    // Gom lỗi rồi kiểm tra một lần: gọi expect cho từng bước rất chậm.
+    const wrong: number[][] = [];
     for (let seed = 1; seed <= 12; seed++) {
       const { maze, preyAt, rng } = setup(seed);
       const collider = new MazeCollider(maze);
@@ -28,9 +30,10 @@ describe('con vật chạy dưới đất', () => {
         if (i % 90 === 0) prey = preyAt(rng() < 0.5 ? rat.cell : Math.floor(rng() * maze.size));
         const before = { x: rat.x, z: rat.z };
         rat.update(1 / 30, prey, i % 1500 > 1000);
-        expect(collider.clearFraction(before, rat, 0.05)).toBe(1);
+        if (collider.clearFraction(before, rat, 0.05) !== 1) wrong.push([seed, i]);
       }
     }
+    expect(wrong).toEqual([]);
   });
 
   it('giật mình rồi chạy ra xa', () => {

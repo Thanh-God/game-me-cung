@@ -8,10 +8,10 @@ import { createLevel } from '../src/maze/placement';
 
 const SEEDS = 500;
 
-/** Những điều phải đúng với mọi màn; tách ra để các file test chạy song song. */
-export function checkLevels(specs: [string, LevelSpec][]) {
+/** Những điều phải đúng với mọi màn; tách ra để các file test chạy song song. Màn lâu thì chia seed cho `parts` file, mỗi file một `part`. */
+export function checkLevels(specs: [string, LevelSpec][], part = 0, parts = 1) {
   describe.each(specs)('màn chơi %s', (_, spec) => {
-    const levels = Array.from({ length: SEEDS }, (_, seed) => createLevel(seed * 7919 + 1, spec));
+    const levels = Array.from({ length: SEEDS / parts }, (_, i) => createLevel((i * parts + part) * 7919 + 1, spec));
 
     it('mọi ô đều tới được và tường hai phía khớp nhau', () => {
       for (const { maze, start } of levels) {
