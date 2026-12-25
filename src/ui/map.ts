@@ -109,6 +109,13 @@ export function drawMap(canvas: HTMLCanvasElement, state: MinimapState | null) {
     ctx.fillText(symbols[symbol], a, b, .94);
   }
   ctx.restore();
+  if (state.ghost) {
+    ctx.beginPath();
+    ctx.arc(state.ghost.x, state.ghost.y, .36, 0, Math.PI * 2);
+    ctx.fillStyle = '#4aa8ff';
+    ctx.fill();
+    ctx.stroke();
+  }
   ctx.translate(x, y);
   ctx.rotate(-yaw);
   ctx.beginPath();

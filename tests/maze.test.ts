@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { freeSpec } from '../src/levels';
 import { distancesFrom, pathBetween, shortestTour, stepsBetween } from '../src/maze/path';
-import { createLevel, starsFor } from '../src/maze/placement';
+import { createLevel, earnsMedal, starsFor } from '../src/maze/placement';
 import { checkLevels } from './levelRules';
 
 checkLevels([['easy', freeSpec('easy', 'dungeon')], ['medium', freeSpec('medium', 'dungeon')]]);
@@ -28,4 +28,5 @@ it('xếp sao theo mốc thời gian', () => {
   expect([100, 220, 221, 350, 351].map((t) => starsFor(t, 100))).toEqual([3, 3, 2, 2, 1]);
   // Hiện cùng một phần trăm giây với mốc thì được tính là đạt mốc.
   expect(starsFor(146.669, 146.666 / 2.2)).toBe(3);
+  expect([99, 100, 100.004, 100.01].map((t) => earnsMedal(t, 100))).toEqual([true, true, true, false]);
 });

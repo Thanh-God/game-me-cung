@@ -196,3 +196,38 @@ it.each([0, 1, 2, 3].flatMap(bad => [1, 2, 3].map(length => [bad, length])))('đ
   s.loadFinds();
   expect([...createStorage(disk).loadFinds()].sort()).toEqual(['kho-cui', 'thanh-co']);
 });
+
+const lap = (seconds: number, seed = 1) => ({ seed, seconds, path: 'p' + seconds });
+
+it('giữ bóng nhanh nhất của từng lối, đổi mê cung thì bỏ bóng cũ', () => {
+  const disk = backing(), s = createStorage(disk);
+  expect(s.loadGhost('kho-cui', 'keys')).toBeNull();
+  s.saveGhost('kho-cui', 'keys', lap(50));
+  s.saveGhost('kho-cui', 'keys', lap(60));
+  expect(createStorage(disk).loadGhost('kho-cui', 'keys')).toEqual(lap(50));
+  s.saveGhost('kho-cui', 'keys', lap(40));
+  expect(s.loadGhost('kho-cui', 'keys')).toEqual(lap(40));
+  expect(s.loadGhost('kho-cui', 'axe')).toBeNull();
+  s.saveGhost('kho-cui', 'keys', lap(70, 2));
+  expect(s.loadGhost('kho-cui', 'keys')).toEqual(lap(70, 2));
+  disk.setItem('mecung.v1.ghost.kho-cui.keys', '{"seed":1,"seconds":-3,"path":"x"}');
+  expect(s.loadGhost('kho-cui', 'keys')).toBeNull();
+});
+
+it('hết chỗ lưu bóng thì vẫn đua được trong phiên, tiến trình không mất', () => {
+  const disk = backing();
+  const s = createStorage({ getItem: disk.getItem, setItem: (k, v) => { if (k.includes('ghost')) throw new Error(); disk.setItem(k, v); } });
+  s.submitLevel('kho-cui', 'keys', best);
+  s.saveGhost('kho-cui', 'keys', lap(50));
+  expect(s.loadGhost('kho-cui', 'keys')).toEqual(lap(50));
+  expect(createStorage(disk).loadJourney()['kho-cui']).toEqual({ keys: best });
+});
+
+it('huy chương đã đạt thì giữ mãi, kể cả khi lượt sau nhanh hơn mà không có', () => {
+  const s = createStorage(backing());
+  s.submitLevel('kho-cui', 'keys', { seconds: 30, stars: 3, medal: true });
+  s.submitLevel('kho-cui', 'keys', { seconds: 25, stars: 2 });
+  expect(s.loadJourney()['kho-cui']).toEqual({ keys: { seconds: 25, stars: 3, medal: true } });
+  s.submitLevel('kho-cui', 'axe', best);
+  expect(s.loadJourney()['kho-cui'].axe).toEqual(best);
+});

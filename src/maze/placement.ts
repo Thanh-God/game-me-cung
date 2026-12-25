@@ -1,4 +1,4 @@
-import { CELL, FUEL, FUEL_BUDGET, OIL_EVERY, PLAYER, STARS, TOOLS } from '../config';
+import { CELL, FUEL, FUEL_BUDGET, MEDAL, OIL_EVERY, PLAYER, STARS, TOOLS } from '../config';
 import type { LevelSpec, RouteKind, SymbolId, ToolKind } from '../levels';
 import { DX, DY, generateMaze, type Maze } from './generate';
 import { distancesFrom, pathBetween, shortestTour } from './path';
@@ -209,3 +209,5 @@ export function starsFor(seconds: number, parSeconds: number): 1 | 2 | 3 {
   if (hundredths(seconds) <= hundredths(parSeconds * STARS.three)) return 3;
   return hundredths(seconds) <= hundredths(parSeconds * STARS.two) ? 2 : 1;
 }
+
+export const earnsMedal = (seconds: number, parSeconds: number) => hundredths(seconds) <= hundredths(parSeconds * MEDAL);

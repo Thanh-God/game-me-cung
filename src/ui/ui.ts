@@ -35,6 +35,7 @@ function choices(name: keyof Settings, title: string, values: Record<string,stri
   ).join('')}</div></fieldset>`;
 }
 const toolIcon = `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 21 14 7l2 1.3L7 22zM12 3c3-1 7 1 9 6l-4 2c-1-2-3-3-6-3z"/></svg>`;
+const medalIcon = `<svg class="medal" role="img" aria-label="Huy chương Thợ săn" viewBox="0 0 24 24"><path d="M6 1h5l1 5 1-5h5l-3 8H9z"/><path fill-rule="evenodd" d="M12 8a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15Zm0 3 1.3 3 3.2.3-2.4 2.1.7 3.1-2.8-1.7-2.8 1.7.7-3.1-2.4-2.1 3.2-.3z"/></svg>`;
 const starRow = (stars: number) => '★'.repeat(stars) + '☆'.repeat(3 - stars);
 const view = choices('view', 'Góc nhìn', { first: 'Thứ nhất', third: 'Thứ ba' });
 const options = `${choices('quality', 'Đồ họa', { low: 'Thấp', medium: 'Vừa', high: 'Cao' })}
@@ -61,6 +62,7 @@ const rules = `<ul class="rules">
   <li>Để ý bụi, gió lùa và ngọn lửa bị thổi nghiêng. Có thể đẩy <b>tường giả</b> bằng <kbd>E</kbd>.</li>
   <li><b>Đuốc và đèn</b> hao nhiên liệu trong hầm. Củi thêm một ít, dầu làm đầy. Hết sáng vẫn chơi tiếp được.</li>
   <li><b>Gợi ý</b>: nhấn <kbd>H</kbd> để biết hướng, nhấn lần nữa thì đom đóm dẫn đường nhưng được tối đa 2 sao.</li>
+  <li><b>Bóng của bạn</b>: qua lối nào thì lượt nhanh nhất ở lối đó thành bóng mờ để đua lại. <b>Huy chương Thợ săn</b> khó hơn 3 sao và không được nhờ đom đóm.</li>
   <li><b>Sổ tay</b>: mỗi màn Hành trình giấu trang sổ ở ngõ cụt xa đường chính. Nhặt là giữ luôn, kể cả khi chưa thoát.</li>
 </ul>`;
 
@@ -106,10 +108,11 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks): Ui {
       <h2>Đã thoát mê cung!</h2><p id="level"></p><p id="route"></p>
       <p id="progress"></p><strong id="unlock"></strong>
       <div id="stars" role="img"></div><strong id="finish"></strong>
-      <p id="best"></p><p id="capped" hidden>Đã nhờ đom đóm dẫn đường nên được tối đa 2 sao</p><p id="targets"></p>
+      <p id="best"></p><p id="capped" hidden>Đã nhờ đom đóm dẫn đường nên được tối đa 2 sao</p><p id="race-note" hidden></p><p id="targets"></p>
       <button class="primary" id="next" hidden>Màn tiếp theo</button>
       <button class="primary" id="new">Mê cung mới</button>
-      <button id="retry">Chơi lại</button><button class="back">Menu</button>
+      <button id="race" hidden>Đua với bóng của bạn</button>
+      <div class="pair"><button id="retry">Chơi lại</button><button class="back">Menu</button></div>
     </section>
     <div id="playing" hidden>
       <div id="gloom"></div><div id="dot"></div>
@@ -163,7 +166,15 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks): Ui {
     const found = selected.routes.filter(route => saved[route]);
     el('#routes').replaceChildren(...found.map(route => {
       const best = saved[route]!, line = document.createElement('div');
-      line.innerHTML = `<span>${ROUTE_LABELS[route]}</span><span class="score">${starRow(best.stars)}</span><time>${time(best.seconds)}</time>`;
+      line.innerHTML = `<span>${ROUTE_LABELS[route]}</span><span class="score">${best.medal ? medalIcon : ''}${starRow(best.stars)}</span><time>${time(best.seconds)}</time>`;
+      if (storage.loadGhost(selected.id, route)?.seed === selected.seed) {
+        const race = document.createElement('button');
+        race.type = 'button';
+        race.textContent = 'Đua';
+        race.setAttribute('aria-label', `Đua với bóng của bạn qua ${ROUTE_LABELS[route]}`);
+        race.onclick = () => callbacks.onPlayLevel(selected.id, route);
+        line.append(race);
+      }
       return line;
     }));
     const missing = selected.routes.length - found.length;
@@ -228,6 +239,7 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks): Ui {
   el('#freeTab').onclick = () => mode(false);
   el('#play').onclick = () => journey ? callbacks.onPlayLevel(selected.id) : callbacks.onPlay();
   el('#resume').onclick = () => callbacks.onResume();
+  el('#race').onclick = () => callbacks.onRace();
   el('#new').onclick = () => callbacks.onNewMaze();
   el('#retry').onclick = el('#restart').onclick = () => callbacks.onRetry();
   root.querySelectorAll<HTMLButtonElement>('.back').forEach(b => b.onclick = () => callbacks.onMenu());
@@ -438,13 +450,20 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks): Ui {
       el('#next').hidden = next === null;
       el('#next').onclick = next === null ? null : () => callbacks.onPlayLevel(next);
       el('#retry').classList.toggle('primary', !!j && next === null);
-      el('#stars').innerHTML = [...starRow(r.stars)].map(s => `<span${s === '★' ? ' class="won"' : ''}>${s}</span>`).join('');
+      el('#stars').innerHTML = [...starRow(r.stars)].map(s => `<span${s === '★' ? ' class="won"' : ''}>${s}</span>`).join('') + (r.medal ? medalIcon : '');
+      el('#race').hidden = !r.canRace;
+      const note = el('#race-note'), gap = r.behindGhost;
+      note.hidden = gap === null;
+      if (gap !== null) note.textContent = hundredths(Math.abs(gap)) === 0 ? 'Về cùng lúc với bóng'
+        : `${gap < 0 ? 'Nhanh' : 'Chậm'} hơn bóng ${time(Math.abs(gap))}`;
+      note.classList.toggle('won', gap !== null && gap < 0);
       el('#capped').hidden = !r.hinted;
       el('#best').classList.toggle('new', r.newRecord);
-      el('#stars').setAttribute('aria-label', r.stars + ' sao');
+      el('#stars').setAttribute('aria-label', r.stars + ' sao' + (r.medal ? ', huy chương Thợ săn' : ''));
       el('#finish').textContent = time(r.seconds);
       el('#best').textContent = (r.newRecord ? 'Kỷ lục mới! ' : 'Kỷ lục · ') + time(r.best.seconds);
-      el('#targets').innerHTML = `3 sao nếu hoàn thành trong ${time(r.parSeconds * STARS.three)}<br>
+      el('#targets').innerHTML = `Huy chương Thợ săn nếu hoàn thành trong ${time(r.medalSeconds)}<br>
+        3 sao nếu hoàn thành trong ${time(r.parSeconds * STARS.three)}<br>
         2 sao nếu hoàn thành trong ${time(r.parSeconds * STARS.two)}<br>Lâu hơn được 1 sao`;
       show('results');
       replay(fade, 'escape');

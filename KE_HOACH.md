@@ -39,6 +39,13 @@ Chơi tự do: độ khó Vừa và Khó thêm cần gạt trong hầm ngục, t
 - Cách vào (**lộ bí mật**): ở đài nước của màn 1, vẽ ít nhất bốn mũi tên phấn vây quanh và cùng chỉ vào bể (`src/core/Pool.ts`), rồi chờ trời tối. Ban ngày nước chỉ rung lên để báo là đã đúng. Không cần đủ trang vẫn vào được nếu tự đoán ra.
 - Màn 9 "Bầu trời dưới nước": đêm vĩnh viễn, không bản đồ. Cửa đá đã mòn, thứ tự gạt cần là ký hiệu cùng số vạch ở góc trang 7, 2, 9, 5. Đổi seed của màn này thì phải sửa các góc trang, đã có test canh. Lối thứ hai là giếng, dưới đó phải tìm rìu.
 
+## Bóng của chính mình
+
+- Thoát một màn hành trình thì lượt nhanh nhất qua mỗi lối được giữ lại (`src/core/Trace.ts`: năm mẫu mỗi giây, bỏ lượt quá 15 phút). Đổi seed của màn thì bóng cũ tự mất hiệu lực. Chơi tự do không có bóng vì mê cung luôn mới.
+- Đua từ nút "Đua" cạnh từng lối ở menu hoặc nút ở bảng kết quả; "Chơi lại" giữ nguyên đối thủ. Mặc định không có bóng để người chơi tự khám phá trước.
+- Bóng (`src/player/Ghost.ts`) không va chạm, không đổ bóng, mờ hẳn khi sát camera, đi theo cả xuống giếng, và hiện chấm xanh trên bản đồ.
+- Huy chương Thợ săn: xong trong thời gian chuẩn (`MEDAL` trong `config.ts`) và không nhờ đom đóm. Thời gian chuẩn tính theo tốc độ đi bộ, nên phải thuộc đường và chạy. Đã đạt thì giữ mãi.
+
 ## Hình ảnh
 
 - Đã có: tia sáng rọi từ miệng giếng; tượng thú trong vườn; mỗi phòng trong hầm một mốc (chậu lửa, cột gãy, quan tài đá, bàn thờ) và một sắc đá riêng; lửa đuốc ngả theo gió gần tường giả.

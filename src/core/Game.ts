@@ -1,14 +1,16 @@
 import { Color } from 'three';
 import { loadModels } from '../world/models';
-import { CELL, HINT, THEME_LABELS, WELL, type ThemeId } from '../config';
+import { CELL, HINT, MEDAL, THEME_LABELS, WELL, type ThemeId } from '../config';
 import type { ResultState, Screen, Settings, Sound, Storage, Ui, UiCallbacks } from '../contracts';
-import { findLevel, HIDDEN_LEVEL, levelNumber, LEVELS } from '../levels';
+import { findLevel, HIDDEN_LEVEL, levelNumber, LEVELS, ROUTE_LABELS, type RouteKind } from '../levels';
 import { pageAt, PAGES } from '../notebook';
-import { hundredths, starsFor, type Route } from '../maze/placement';
+import { earnsMedal, hundredths, starsFor, type Route } from '../maze/placement';
+import { Ghost } from '../player/Ghost';
 import { Hints } from './Hints';
 import { Input } from './Input';
 import { Level } from './Level';
 import { freeStage, journeyStage, wellStage, type Stage } from './stage';
+import { Recorder, Trace } from './Trace';
 import { View } from './View';
 
 const WALK_STEP = 1.4;
@@ -62,6 +64,12 @@ export class Game {
   private wasNight = false;
   private dragHint: 'none' | 'pending' | 'shown' = 'none';
   private pauseAfterLoad = false;
+  private recorder = new Recorder();
+  /** Đang đua với bóng của lối này; `ghost` là null nếu lối đó chưa có bóng. */
+  private rival: RouteKind | null = null;
+  private ghost: Ghost | null = null;
+  /** Lối vừa thoát ra ở lượt trước. */
+  private lastRoute: RouteKind | null = null;
   private hints = new Hints();
   /** Lần cuối có tiến triển; Infinity khi đã nhắc phím H. */
   private lastProgress = 0;
@@ -81,13 +89,14 @@ export class Game {
     });
     this.ui = createUi({
       onPlay: () => this.startFree(),
-      onPlayLevel: (id) => {
+      onPlayLevel: (id, rival) => {
         const stage = journeyStage(id);
-        if (stage) void this.start(stage);
+        if (stage) void this.start(stage, rival);
       },
       onPreview: (theme) => this.preview(theme),
       onNewMaze: () => this.startFree(),
-      onRetry: () => this.start(this.root.stage),
+      onRetry: () => this.start(this.root.stage, this.rival),
+      onRace: () => this.start(this.root.stage, this.lastRoute),
       onResume: () => this.resume(),
       onMenu: () => this.openMenu(),
       onToggleRun: () => this.toggleRun(),
@@ -164,12 +173,14 @@ export class Game {
         const below = new Level(stage, this.view.camera, this.settings.view, this.hidesPage(stage), sky);
         from.leave();
         this.well = { above: from, below };
+        if (this.ghost) below.scene.add(this.ghost.root);
         this.prepare(below);
       } else {
         const to = from === this.well.above ? this.well.below : this.well.above;
         from.leave();
         to.enter();
         this.level = to;
+        if (this.ghost) to.scene.add(this.ghost.root);
         this.view.setLook(...LOOKS[to.theme]);
         to.setShadows(this.view.shadowSize);
         to.rig.setView(this.settings.view, true);
@@ -231,6 +242,7 @@ export class Game {
 
   private async openMenu() {
     if (this.loading) return;
+    this.ghost = null;
     this.setScreen('menu');
     this.ui.updateMinimap(null);
     this.sound.stopAmbience();
@@ -286,13 +298,27 @@ export class Game {
     }
   }
 
-  private async start(stage: Stage) {
+  /** Bóng của lượt nhanh nhất qua lối này, nếu có và vẫn đúng mê cung. */
+  private summon({ levelId, seed }: Stage, route: RouteKind | null) {
+    const run = levelId && route ? this.storage.loadGhost(levelId, route) : null;
+    const trace = run?.seed === seed ? Trace.decode(run.path) : null;
+    return run && trace ? new Ghost(trace, run.seconds) : null;
+  }
+
+  private async start(stage: Stage, rival: RouteKind | null = null) {
     if (this.loading) return;
     this.sound.unlock();
     this.sound.play('click');
     void this.input.lock();
     this.pauseAfterLoad = false;
-    await this.load(() => new Level(stage, this.view.camera, this.settings.view, this.hidesPage(stage)));
+    await this.load(() => {
+      const level = new Level(stage, this.view.camera, this.settings.view, this.hidesPage(stage));
+      this.ghost = this.summon(stage, rival);
+      if (this.ghost) level.scene.add(this.ghost.root);
+      return level;
+    });
+    this.rival = rival;
+    this.recorder = new Recorder();
     this.level.rig.calm = this.settings.motion === 'calm';
     this.hints = new Hints();
     this.lastProgress = 0;
@@ -306,7 +332,7 @@ export class Game {
     const level = findLevel(stage.levelId);
     const goal = `Tìm đủ ${stage.spec.keys} chìa khóa để mở cổng sắt${stage.spec.routes.length > 1 ? ', hoặc tìm một lối ra khác' : ''}.`;
     this.pressed = false;
-    this.ui.intro(stage.theme, level ? `Màn ${levelNumber(level)} · ${level.name}` : THEME_LABELS[stage.theme], level?.idea ?? goal);
+    this.ui.intro(stage.theme, level ? `Màn ${levelNumber(level)} · ${level.name}` : THEME_LABELS[stage.theme], this.ghost ? `Đua với bóng của bạn qua ${ROUTE_LABELS[rival!].toLowerCase()}. Bóng thoát ra sau ${Math.round(this.ghost.seconds)} giây.` : level?.idea ?? goal);
     this.updateHud(null);
     this.showDragHint();
     // Người chơi đã chuyển sang cửa sổ khác trong lúc tải.
@@ -509,6 +535,13 @@ export class Game {
     const { level, sound, ui } = this;
     this.seconds += dt;
     const { picked, chopped } = level.update(dt, this.input, this.settings.sensitivity);
+    const below = level.stage.underground ?? false;
+    const { position: { x, z }, heading } = level.player;
+    this.recorder.sample(this.seconds, { x, z, heading, below });
+    if (this.ghost) {
+      this.ghost.update(dt, this.seconds, below, level.rig.camera.position);
+      if (this.seconds > this.ghost.seconds && this.seconds - dt <= this.ghost.seconds) ui.toast('Bóng đã ra khỏi mê cung', 3);
+    }
     for (const { kind } of picked) {
       sound.play(kind === 'page' ? 'pickup' : kind);
       if (kind === 'page') this.pickPage();
@@ -582,21 +615,28 @@ export class Game {
     const route = this.level.stage.underground && well
       ? { kind: 'rope' as const, seconds: well.seconds + WELL.climbSeconds + exit.seconds } : exit;
     const seconds = Math.max(1, hundredths(this.seconds)) / 100;
-    const result = { seconds, stars: this.hints.cap(starsFor(seconds, route.seconds)) };
-    const common = { ...result, hinted: this.hints.used, parSeconds: route.seconds, route: route.kind, theme, difficulty };
+    // Nhờ đom đóm dẫn đường thì không được huy chương.
+    const medal = !this.hints.used && earnsMedal(seconds, route.seconds);
+    const result = { seconds, stars: this.hints.cap(starsFor(seconds, route.seconds)), ...(medal && { medal }) };
+    this.lastRoute = route.kind;
+    const behindGhost = this.ghost && this.rival === route.kind ? seconds - this.ghost.seconds : null;
+    const common = { ...result, hinted: this.hints.used, parSeconds: route.seconds, medalSeconds: route.seconds * MEDAL, behindGhost, route: route.kind, theme, difficulty };
     if (!levelId) {
       const newRecord = this.storage.submit(theme, difficulty, result);
-      return { ...common, newRecord, best: this.storage.getRecord(theme, difficulty) ?? result, journey: null };
+      return { ...common, newRecord, best: this.storage.getRecord(theme, difficulty) ?? result, journey: null, canRace: false };
     }
     const before = this.storage.loadJourney()[levelId] ?? {};
     const first = !spec.routes.some((k) => before[k]);
     const newRecord = this.storage.submitLevel(levelId, route.kind, result);
+    const { seed } = this.root.stage;
+    const path = this.recorder.encode(seconds);
+    if (path) this.storage.saveGhost(levelId, route.kind, { seed, seconds, path });
     const done = this.storage.loadJourney()[levelId] ?? {};
     const index = LEVELS.findIndex((l) => l.id === levelId);
     // Màn ẩn không nằm trong dãy nên không có màn kế.
     const next = index < 0 ? undefined : LEVELS[index + 1];
     return {
-      ...common, newRecord, best: done[route.kind] ?? result,
+      ...common, newRecord, best: done[route.kind] ?? result, canRace: this.storage.loadGhost(levelId, route.kind)?.seed === seed,
       journey: {
         levelId, nextId: next?.id ?? null, unlocked: first && next !== undefined,
         found: spec.routes.filter((k) => done[k]).length, total: spec.routes.length,
@@ -630,8 +670,10 @@ export class Game {
     if (this.seconds < this.minimapClock) return;
     this.minimapClock = this.seconds + MINIMAP_INTERVAL;
     const visible = this.minimapOn && level.stage.minimap;
+    const ghost = this.ghost?.spot(this.seconds, level.stage.underground ?? false);
     this.ui.updateMinimap(visible ? {
       plan: level.plan, visited: level.visited, exits: level.objectives.exits, bolts: level.objectives.bolts,
+      ghost: ghost ? { x: ghost.x / CELL, y: ghost.z / CELL } : null,
       well: level.objectives.well, levers: level.objectives.levers,
       marks: level.marks.list.map((m) => ({ x: m.x / CELL, y: m.z / CELL, yaw: m.yaw })),
       tools: level.objectives.tools.filter((t) => t.seen && t !== level.objectives.held).map(({ x, z, kind }) => ({ x: x / CELL, y: z / CELL, kind })),

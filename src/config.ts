@@ -64,6 +64,8 @@ export const WELL = { radius: 0.95, reach: 2.2, climbSeconds: 3 };
  * Người chơi không biết trước đường nên cần nhiều thời gian hơn hẳn mức đó.
  */
 export const STARS = { three: 2.2, two: 3.5 };
+/** Huy chương Thợ săn: nhanh hơn chừng này lần thời gian chuẩn, tức là phải thuộc đường và biết lúc nào chạy. */
+export const MEDAL = 1;
 /** Lượng nhiên liệu được rải đủ dùng cho chừng này lần thời gian chuẩn. */
 export const FUEL_BUDGET = 3;
 

@@ -247,6 +247,74 @@ async function soTay(check) {
   }
 }
 
+/** Đi nhanh một lượt, rồi đua với bóng của lượt đó. */
+async function bong(check) {
+  // Chỗ lưu riêng để không đụng tới bóng và kỷ lục đã có.
+  const { storage } = game;
+  const { loadGhost, saveGhost } = storage;
+  const runs = new Map();
+  storage.loadGhost = (id, route) => runs.get(id + route) ?? null;
+  storage.saveGhost = (id, route, value) => runs.set(id + route, value);
+  const id = 'gieng-co';
+  const paths = [];
+  const record = async (rival) => {
+    await game.start(journeyStage(id), rival);
+    if (game.screen === 'paused') game.resume();
+    game.step = () => {};
+    paths.length = 0;
+    run(20);
+  };
+  try {
+    await record(null);
+    check('lượt đầu không có bóng', game.ghost === null);
+    // Ghi lại chỗ đứng thật để so với bóng; bot đi qua `step` nên bám vào đó.
+    const { ui } = game;
+    const { updateHud } = ui;
+    ui.updateHud = (state) => {
+      const { x, z } = game.level.player.position;
+      paths.push([game.seconds, x, z, !!game.level.stage.underground]);
+      updateHud(state);
+    };
+    try { await escape('rope'); } finally { ui.updateHud = updateHud; }
+    const truth = [...paths];
+    const first = runs.get(id + 'rope');
+    check('thoát xong thì có bóng để đua', !!first && !document.querySelector('#race').hidden, `${first?.path.length} ký tự`);
+
+    await game.start(game.root.stage, game.lastRoute);
+    if (game.screen === 'paused') game.resume();
+    game.step = () => {};
+    const { ghost } = game;
+    let worst = 0;
+    for (const [seconds, x, z, below] of truth) {
+      const p = ghost.spot(seconds, below);
+      // Lệch cả mê cung chỉ được phép trong nhịp ghi quanh lúc leo giếng.
+      if (p) worst = Math.max(worst, Math.hypot(p.x - x, p.z - z));
+    }
+    check('bóng đi đúng đường cũ', worst < 1.3, `lệch nhất ${worst.toFixed(2)} m`);
+    const above = truth.find((t) => t[3])[0] + 2;
+    game.seconds = above;
+    run(1);
+    check('bóng xuống giếng thì không còn ở vườn', !ghost.root.visible);
+    const parent = ghost.root.parent;
+    check('bóng đứng trong cảnh đang chơi', parent === game.level.scene);
+    game.seconds = 0;
+    grab('rope');
+    toWell();
+    press();
+    run(2);
+    await climb();
+    run(4);
+    check('bóng theo xuống hầm', ghost.root.parent === game.level.scene && !!game.level.stage.underground);
+    game.seconds = first.seconds + 5;
+    run(40);
+    check('bóng tan sau khi đã thoát', !ghost.root.visible);
+    await escape(game.level.plan.routes[0].kind);
+    check('kết quả nói chậm hơn bóng', document.querySelector('#race-note').textContent.startsWith('Chậm hơn bóng'), document.querySelector('#race-note').textContent);
+  } finally {
+    Object.assign(storage, { loadGhost, saveGhost });
+  }
+}
+
 /** Thử lại từng lỗi đã gặp. */
 export async function kiemTra() {
   const results = [];
@@ -328,5 +396,6 @@ export async function kiemTra() {
   await begin('vuon-nhap-mon');
   check('khung xương cũ được giải phóng khi đổi màn', freed > 0 && !skeletons.size, freed);
   await soTay(check);
+  await bong(check);
   return results;
 }

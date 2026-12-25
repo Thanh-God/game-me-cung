@@ -11,6 +11,7 @@ Game 3D thoát khỏi mê cung, chơi trong trình duyệt (Vite, TypeScript, Th
 - `src/world/`, `src/player/`, `src/core/`: cảnh 3D, nhân vật và camera, vòng lặp game. `src/core/Objectives.ts` giữ luật các cách thoát, không đụng tới Three.js.
 - `src/assets/*.glb`: mô hình CC0 đã đóng gói bằng `scripts/pack-models.mjs`, nguồn ghi ở `CREDITS.md`. `src/world/models.ts` tải chúng; thiếu file thì game tự dùng hình dựng bằng mã.
 - Màn có giếng gồm hai `Level` cùng sống (`Game.well`): leo dây chỉ đổi `Game.level`, còn chơi lại và lưu kỷ lục luôn theo màn gốc ở trên. `wellStage` tạo hầm từ `spec.below`.
+- `src/core/Trace.ts` ghi và phát lại đường đi (không đụng Three.js), `src/player/Ghost.ts` dựng bóng mờ từ đó. Đổi `seed` của màn thì bóng cũ tự bỏ.
 - `src/core/Pace.ts`: tự hạ độ nét khi trễ khung hình; khi đo tốc độ phải để ý canvas có đang bị thu nhỏ không.
 - `src/world/chunks.ts`: rải hình khối lặp lại (đá, lá, sỏi, cây) theo từng khu và ẩn khu ở xa. Tốc độ phụ thuộc nhiều vào số lượt vẽ, nên hình ít mặt thì dùng `fuse`.
 - `src/ui/`, `src/audio/`, `src/storage.ts`: phần vỏ, chỉ nói chuyện với lõi qua `contracts.ts`.

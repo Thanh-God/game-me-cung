@@ -26,6 +26,8 @@ Thoát ra bằng **bất kỳ lối nào** cũng qua màn. Mỗi màn có thể 
 
 Còn vài bí mật nữa, nhưng phần đó để bạn tự tìm. Mỗi màn đều giấu trang của một cuốn sổ tay cũ, hãy để ý các ngõ cụt.
 
+Thoát được rồi thì quay lại **đua với bóng** của lượt nhanh nhất, và săn **huy chương Thợ săn** khó hơn cả 3 sao.
+
 Có hai chế độ: **Hành trình** gồm 8 màn mở dần, và **Chơi tự do** với mê cung ngẫu nhiên theo ba độ khó.
 
 ## Phím điều khiển

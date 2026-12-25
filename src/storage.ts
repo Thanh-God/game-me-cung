@@ -1,5 +1,5 @@
 import { ROUTE_LABELS, type RouteKind } from './levels';
-import type { Journey } from './contracts';
+import type { GhostRun, Journey } from './contracts';
 import { DEFAULT_SETTINGS, type Settings, type Storage, type GameRecord } from './contracts';
 import type { ThemeId, DifficultyId } from './config';
 
@@ -28,13 +28,19 @@ function validate(value: unknown): Settings {
 }
 
 function record(value: unknown): GameRecord | null {
-  const { seconds, stars } = (value ?? {}) as Partial<GameRecord>;
+  const { seconds, stars, medal } = (value ?? {}) as Partial<GameRecord>;
   return typeof seconds === 'number' && seconds > 0 && Number.isFinite(seconds)
-    && (stars === 1 || stars === 2 || stars === 3) ? { seconds, stars } : null;
+    && (stars === 1 || stars === 2 || stars === 3) ? { seconds, stars, ...(medal === true && { medal }) } : null;
 }
 
 const better = (a: GameRecord | undefined, b: GameRecord): GameRecord => a
-  ? { seconds: Math.min(a.seconds, b.seconds), stars: a.stars > b.stars ? a.stars : b.stars } : b;
+  ? { seconds: Math.min(a.seconds, b.seconds), stars: a.stars > b.stars ? a.stars : b.stars, ...((a.medal || b.medal) && { medal: true }) } : b;
+
+function ghost(value: unknown): GhostRun | null {
+  const { seed, seconds, path } = (value ?? {}) as Partial<GhostRun>;
+  return typeof seed === 'number' && typeof seconds === 'number' && seconds > 0 && Number.isFinite(seconds)
+    && typeof path === 'string' && path ? { seed, seconds, path } : null;
+}
 
 function isRoute(key: string): key is RouteKind {
   return typeof key === 'string' && Object.hasOwn(ROUTE_LABELS, key);
@@ -67,7 +73,7 @@ export function createStorage(store?: Store | null): Storage {
   }
   const read = (key: string) => parse(memory.get(key) ?? readDisk(key));
   /** `readable`: vừa đọc được bản cũ. Không đọc được thì đừng ghi đè lên nó, chỉ giữ tạm trong bộ nhớ. */
-  function save(key: string, data: Settings | GameRecord | Journey | string[], readable = readDisk(key) !== undefined) {
+  function save(key: string, data: Settings | GameRecord | Journey | GhostRun | string[], readable = readDisk(key) !== undefined) {
     const raw = JSON.stringify(data);
     if (disk && readable) {
       try {
@@ -83,7 +89,7 @@ export function createStorage(store?: Store | null): Storage {
    * Gộp bản trên đĩa với bản tạm trong bộ nhớ. `readable` phải là của chính lần đọc này:
    * đọc lại lần nữa để hỏi thì có thể nhận câu trả lời khác và ghi đè mất dữ liệu cũ.
    */
-  function load<T extends GameRecord | Journey | string[] | null>(key: string, merge: (copies: unknown[]) => T) {
+  function load<T extends GameRecord | Journey | GhostRun | string[] | null>(key: string, merge: (copies: unknown[]) => T) {
     const raw = readDisk(key), readable = raw !== undefined;
     const data = merge([parse(raw), parse(memory.get(key))]);
     // Trình duyệt đã cho đọc lại thì thử chuyển luôn bản tạm xuống đĩa.
@@ -110,7 +116,19 @@ export function createStorage(store?: Store | null): Storage {
   });
   const loadFinds = () => load('finds', copies =>
     [...new Set(copies.flatMap(c => Array.isArray(c) ? c.filter(id => typeof id === 'string') : []))] as string[]);
+  const loadRun = (id: string, route: RouteKind) => load(`ghost.${id}.${route}`, copies => {
+    const [a, b] = copies.map(ghost);
+    // Bản trong bộ nhớ luôn mới hơn bản trên đĩa.
+    return b && (!a || a.seed !== b.seed || b.seconds < a.seconds) ? b : a;
+  });
   return {
+    loadGhost: (id, route) => loadRun(id, route).data,
+    saveGhost(id, route, run) {
+      const next = ghost(run);
+      if (!next) return;
+      const { data: old, readable } = loadRun(id, route);
+      if (!old || old.seed !== next.seed || next.seconds < old.seconds) save(`ghost.${id}.${route}`, next, readable);
+    },
     loadFinds: () => new Set(loadFinds().data),
     addFind(id) {
       const { data, readable } = loadFinds();

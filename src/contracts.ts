@@ -21,7 +21,21 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   theme: 'dungeon', difficulty: 'easy', view: 'third', quality: 'medium', sensitivity: 1, volume: 0.7, motion: 'full',
 };
 
-export interface GameRecord { seconds: number; stars: 1 | 2 | 3 }
+export interface GameRecord {
+  seconds: number;
+  stars: 1 | 2 | 3;
+  /** Đã đạt huy chương Thợ săn. */
+  medal?: true;
+}
+
+/** Lượt nhanh nhất qua một lối, để phát lại thành bóng mờ. */
+export interface GhostRun {
+  /** Seed của màn lúc ghi: màn đổi mê cung thì bóng cũ bỏ đi. */
+  seed: number;
+  seconds: number;
+  /** Đường đi do `Recorder` mã hóa. */
+  path: string;
+}
 
 /** Kỷ lục từng cách thoát của từng màn hành trình; có ít nhất một cách nghĩa là đã qua màn. */
 export type Journey = Record<string, Partial<Record<RouteKind, GameRecord>>>;
@@ -39,6 +53,9 @@ export interface Storage {
   loadJourney(): Journey;
   /** Giữ thời gian nhanh nhất và số sao cao nhất (có thể từ hai lần chơi khác nhau); trả về true khi nhanh hơn kỷ lục cũ của đúng cách thoát đó. */
   submitLevel(levelId: string, route: RouteKind, record: GameRecord): boolean;
+  loadGhost(levelId: string, route: RouteKind): GhostRun | null;
+  /** Giữ lượt nhanh hơn trong hai lượt cùng seed. */
+  saveGhost(levelId: string, route: RouteKind, run: GhostRun): void;
 }
 
 export type Screen = 'menu' | 'playing' | 'paused' | 'results';
@@ -89,6 +106,8 @@ export interface MinimapState {
   tools: readonly { x: number; y: number; kind: ToolKind }[];
   /** Ô có giếng (hoặc chỗ dây thả xuống khi đang ở dưới hầm) đã nhìn thấy; null nếu chưa. */
   well: number | null;
+  /** Bóng của lượt cũ đang đua cùng, vị trí như x, y; null nếu không có ở đây. */
+  ghost: { x: number; y: number } | null;
   /** Cần gạt đã nhìn thấy, dựa vào tường phía `dir`. */
   levers: readonly { cell: number; dir: number; symbol: SymbolId; down: boolean }[];
 }
@@ -102,6 +121,12 @@ export interface ResultState extends GameRecord {
   route: RouteKind;
   /** Đã nhờ đom đóm dẫn đường nên số sao bị giới hạn. */
   hinted: boolean;
+  /** Mốc của huy chương Thợ săn. */
+  medalSeconds: number;
+  /** Chậm hơn bóng bao nhiêu giây, số âm là nhanh hơn; null khi không đua hoặc ra bằng lối khác. */
+  behindGhost: number | null;
+  /** Có bóng của lối vừa đi để đua lại. */
+  canRace: boolean;
   /** null khi chơi tự do. */
   journey: {
     levelId: string;
@@ -118,8 +143,10 @@ export interface ResultState extends GameRecord {
 export interface UiCallbacks {
   /** Lõi game đã nhận cài đặt mới nhất qua onSettings trước lời gọi này. */
   onPlay(): void;
-  /** Chơi một màn hành trình đã mở khóa. */
-  onPlayLevel(levelId: string): void;
+  /** Chơi một màn hành trình đã mở khóa; `rival`: đua với bóng của lối này. */
+  onPlayLevel(levelId: string, rival?: RouteKind): void;
+  /** Chơi lại màn vừa xong, đua với bóng của lối vừa đi. */
+  onRace(): void;
   /** Đổi cảnh nền của menu theo màn hành trình đang chọn. */
   onPreview(theme: ThemeId): void;
   onResume(): void;
