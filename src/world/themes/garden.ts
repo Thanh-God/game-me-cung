@@ -68,7 +68,8 @@ function createSky() {
   return mesh;
 }
 
-export function createGarden(plan: LevelPlan, scene: THREE.Scene): World {
+/** `still`: đứng yên ở thời điểm này thay vì có ngày đêm. */
+export function createGarden(plan: LevelPlan, scene: THREE.Scene, still: number | null = null): World {
   const group = new THREE.Group();
   const fog = new THREE.Fog(0xb6d4e0, 25, 130);
   scene.background = fog.color;
@@ -140,7 +141,7 @@ export function createGarden(plan: LevelPlan, scene: THREE.Scene): World {
   const nightGround = new THREE.Color(0x27332f);
   const direction = new THREE.Vector3();
   const { uniforms } = sky.material;
-  let daylight = daylightAt(0);
+  let daylight = daylightAt(still ?? 0);
 
   return {
     group, wallHeight: HEIGHT, ceiling: false, nightLights: pool.lights,
@@ -152,7 +153,7 @@ export function createGarden(plan: LevelPlan, scene: THREE.Scene): World {
       uniforms.paintMap.value = paint;
     },
     update(time, _dt, focus) {
-      daylight = daylightAt(time);
+      if (still === null) daylight = daylightAt(time);
       const { night, dusk, sunHeight, sunAngle } = daylight;
       uniforms.time.value = time;
       uniforms.night.value = night;

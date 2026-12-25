@@ -32,6 +32,10 @@ export interface Storage {
   getRecord(theme: ThemeId, difficulty: DifficultyId): GameRecord | null;
   /** Lưu nếu nhanh hơn kỷ lục cũ; trả về true khi là kỷ lục mới. */
   submit(theme: ThemeId, difficulty: DifficultyId, record: GameRecord): boolean;
+  /** Những thứ đã tìm ra: id các trang sổ tay và id màn ẩn. */
+  loadFinds(): ReadonlySet<string>;
+  /** Trả về true khi vừa tìm ra lần đầu. */
+  addFind(id: string): boolean;
   loadJourney(): Journey;
   /** Giữ thời gian nhanh nhất và số sao cao nhất (có thể từ hai lần chơi khác nhau); trả về true khi nhanh hơn kỷ lục cũ của đúng cách thoát đó. */
   submitLevel(levelId: string, route: RouteKind, record: GameRecord): boolean;
@@ -142,6 +146,8 @@ export interface Ui {
   toast(message: string, seconds?: number): void;
   /** Điền kết quả và tự chuyển sang màn hình 'results'. */
   showResults(result: ResultState): void;
+  /** Mở sổ tay trong lúc tạm dừng ván đang chơi; đóng lại thì chơi tiếp. */
+  openNotebook(): void;
   setLoading(loading: boolean): void;
 }
 

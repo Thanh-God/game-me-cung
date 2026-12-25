@@ -30,6 +30,10 @@ export interface LevelSpec {
   levers?: number;
   /** Giờ bắt đầu ở khu vườn, nếu khác mặc định. */
   hour?: number;
+  /** Giữ nguyên giờ bắt đầu, trời không bao giờ sáng. */
+  still?: boolean;
+  /** Ký hiệu trên cửa đá đã mòn: thứ tự gạt cần phải tìm ở nơi khác. */
+  worn?: boolean;
   /** Hầm ngục dưới đáy giếng, bắt buộc khi có cách thoát `rope`; hầm chỉ có đúng một lối ra. */
   below?: LevelSpec;
 }
@@ -90,6 +94,20 @@ export const LEVELS: readonly JourneyLevel[] = [
     size: 18, keys: 5, torchSeconds: 65, fuel: true, routes: ['keys', 'axe', 'levers', 'secret'], levers: 4, rooms: 4, bolts: 2,
   },
 ];
+
+/** Màn ẩn, vào từ đài nước của màn đầu tiên; chỉ hiện ở menu sau khi đã tìm ra. */
+export const HIDDEN_LEVEL: JourneyLevel = {
+  id: 'troi-duoi-nuoc', name: 'Bầu trời dưới nước', theme: 'garden', seed: 41, minimap: false, hour: 0, still: true, worn: true,
+  idea: 'Ở đây đêm không bao giờ hết. Cửa đá đã mòn, chỉ còn cuốn sổ là nhớ.',
+  size: 13, keys: 0, torchSeconds: 75, fuel: false, routes: ['levers', 'rope'], levers: 4, rooms: 4, bolts: 2,
+  below: { size: 9, keys: 0, torchSeconds: 50, fuel: true, routes: ['axe'], rooms: 2, bolts: 0 },
+};
+
+/** Màn có đài nước dẫn tới màn ẩn. */
+export const HIDDEN_DOOR = LEVELS[0].id;
+
+export const findLevel = (id: string | null) => [...LEVELS, HIDDEN_LEVEL].find((l) => l.id === id);
+export const levelNumber = (level: JourneyLevel) => (level === HIDDEN_LEVEL ? LEVELS.length : LEVELS.indexOf(level)) + 1;
 
 /** Chơi tự do: mê cung ngẫu nhiên theo độ khó. */
 export function freeSpec(difficulty: DifficultyId, theme: ThemeId): LevelSpec {

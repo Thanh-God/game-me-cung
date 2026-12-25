@@ -24,12 +24,15 @@ export type Action =
   | { kind: 'push'; route: Route; prompt: string }
   /** Buộc dây vào giếng; leo xuống hầm; leo lên lại vườn. */
   | { kind: 'tie' | 'down' | 'up'; prompt: string }
+  /** Bước vào đài nước đã cạn. */
+  | { kind: 'dive'; prompt: string }
   | { kind: 'blocked'; prompt: string };
 
 export interface Stance { x: number; z: number; cell: number; yaw: number }
 
 const TAKE_RADIUS = 1.7;
 const SEE_RADIUS = 11;
+const POOL_REACH = 2.4;
 /** Đứng cách tâm ô về phía cửa chừng này thì với tới cửa. */
 const DOOR_REACH = 0;
 
@@ -58,6 +61,8 @@ export class Objectives {
   readonly down = new Set<Lever>();
   /** Dây đã buộc vào giếng. */
   tied = false;
+  /** Đài nước đã rút cạn, lộ ra lối vào màn ẩn. */
+  pool: { x: number; z: number } | null = null;
   /** Đã đọc thứ tự khắc trên cửa đá. */
   private readOrder = false;
   private wellSeen = false;
@@ -91,7 +96,7 @@ export class Objectives {
       // Tường giả phải tới tận nơi mới nhận ra.
       if (at.cell !== cell && (kind === 'secret' || !visible(maze.x(cell) * CELL, maze.y(cell) * CELL))) continue;
       this.seenDoors.add(kind);
-      if (kind === 'levers') this.readOrder = true;
+      if (kind === 'levers') this.readOrder = !this.plan.worn;
       this.learn(kind);
     }
     for (const b of this.plan.bolts) if (at.cell === b.cell || at.cell === maze.neighbor(b.cell, b.dir)) this.seenBolts.add(b);
@@ -142,7 +147,8 @@ export class Objectives {
         ? { kind: 'tie', prompt: 'Buộc dây vào giếng' }
         : { kind: 'blocked', prompt: 'Giếng cạn, phải có dây mới xuống được' };
     }
-    const { rope } = this;
+    const { rope, pool } = this;
+    if (pool && Math.hypot(pool.x - at.x, pool.z - at.z) < POOL_REACH && facing(at, pool.x, pool.z)) return { kind: 'dive', prompt: 'Bước xuống bầu trời dưới nước' };
     if (rope && Math.hypot(rope.x - at.x, rope.z - at.z) < 1.6 && facing(at, rope.x, rope.z)) return this.climb('up', 'Leo dây lên vườn');
     for (const [lever, { x, z }] of this.leverSpots) {
       if (this.down.has(lever) || this.opened.has('levers') || at.cell !== lever.cell) continue;
@@ -153,7 +159,7 @@ export class Objectives {
       const { depth, side } = toDoor(plan, at, route.cell, route.dir);
       if (depth <= 0.3 || side >= 1.5 || !facing(at, ...this.doorPoint(route.cell, route.dir))) continue;
       return route.kind === 'secret' ? { kind: 'push', route, prompt: 'Đẩy bức tường' }
-        : { kind: 'blocked', prompt: 'Cửa đá đóng kín, trên cửa khắc các ký hiệu' };
+        : { kind: 'blocked', prompt: plan.worn ? 'Cửa đá đóng kín, ký hiệu đã mòn hết' : 'Cửa đá đóng kín, trên cửa khắc các ký hiệu' };
     }
     const door = plan.routes.find((r) => r.kind === 'axe');
     if (door && !this.opened.has('axe') && at.cell === door.cell) {
@@ -288,6 +294,10 @@ export class Objectives {
     const { well, levers } = this.plan;
     const slab = routes.find((r) => r.kind === 'levers');
     const next = levers[this.down.size];
+    // Cửa đã mòn thì không để lộ thứ tự, chỉ dẫn tới cần gần nhất.
+    const nextLevers = this.plan.worn
+      ? levers.filter((l) => !this.down.has(l)).map(({ cell }) => ({ what: 'Cần gạt gần nhất', cell }))
+      : next ? [{ what: `Cần ${SYMBOL_LABELS[next.symbol].toLowerCase()}`, cell: next.cell }] : [];
     const goals = this.opened.size
       ? routes.filter((r) => this.opened.has(r.kind)).map((r) => ({ what: 'Lối ra đã mở', cell: r.cell }))
       : door && this.held?.kind === 'axe'
@@ -295,11 +305,11 @@ export class Objectives {
         : well && (this.tied || this.held?.kind === 'rope')
           ? [{ what: 'Giếng', cell: well.cell }]
           : slab && this.down.size
-            ? [{ what: `Cần ${SYMBOL_LABELS[next.symbol].toLowerCase()}`, cell: next.cell }]
+            ? nextLevers
             : keys.map((cell) => ({ what: 'Chìa khóa gần nhất', cell }));
     // Chưa theo lối nào thì gợi ý thêm bước đầu của các lối không cần chìa.
     if (!goals.length || (!keys.length && !this.opened.size)) {
-      if (slab && !this.down.size) goals.push(this.readOrder ? { what: `Cần ${SYMBOL_LABELS[next.symbol].toLowerCase()}`, cell: next.cell } : { what: 'Cửa đá', cell: slab.cell });
+      if (slab && !this.down.size) goals.push(...(this.readOrder || (this.plan.worn && this.seenDoors.has('levers')) ? nextLevers : [{ what: 'Cửa đá', cell: slab.cell }]));
       const tool = this.tools.find((t) => t !== this.held);
       if (!goals.length && tool) goals.push({ what: TOOL_LABELS[tool.kind], cell: maze.index(Math.round(tool.x / CELL), Math.round(tool.z / CELL)) });
     }
@@ -323,6 +333,7 @@ export class Objectives {
       const { levers } = this.plan;
       if (this.opened.has('levers')) return 'Cửa đá đã mở';
       const count = `(${this.down.size}/${levers.length})`;
+      if (this.plan.worn && this.seenDoors.has('levers')) return `Cửa đá đã mòn, thứ tự phải tìm ở nơi khác ${count}`;
       if (!this.readOrder) return `Cần gạt mở thứ gì đó ${count}`;
       return `Gạt cần: ${levers.map((l) => SYMBOL_LABELS[l.symbol].toLowerCase()).join(' → ')} ${count}`;
     }

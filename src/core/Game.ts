@@ -2,7 +2,8 @@ import { Color } from 'three';
 import { loadModels } from '../world/models';
 import { CELL, HINT, THEME_LABELS, WELL, type ThemeId } from '../config';
 import type { ResultState, Screen, Settings, Sound, Storage, Ui, UiCallbacks } from '../contracts';
-import { LEVELS } from '../levels';
+import { findLevel, HIDDEN_LEVEL, levelNumber, LEVELS } from '../levels';
+import { pageAt, PAGES } from '../notebook';
 import { hundredths, starsFor, type Route } from '../maze/placement';
 import { Hints } from './Hints';
 import { Input } from './Input';
@@ -160,7 +161,7 @@ export class Game {
         const stage = wellStage(from.stage);
         if (!stage) return;
         const sky = new Color(0xcfe6ff).lerp(new Color(0x4a6ac0), from.night);
-        const below = new Level(stage, this.view.camera, this.settings.view, sky);
+        const below = new Level(stage, this.view.camera, this.settings.view, this.hidesPage(stage), sky);
         from.leave();
         this.well = { above: from, below };
         this.prepare(below);
@@ -256,13 +257,42 @@ export class Game {
     return this.start(freeStage(newSeed(), theme, difficulty));
   }
 
+  /** Mê cung này còn trang sổ tay chưa nhặt. */
+  private hidesPage({ levelId, underground = false }: Stage) {
+    const page = pageAt(levelId, underground);
+    return page !== null && !this.storage.loadFinds().has(page.id);
+  }
+
+  private pickPage() {
+    const { levelId, underground = false } = this.level.stage;
+    const page = pageAt(levelId, underground);
+    if (!page) return;
+    this.storage.addFind(page.id);
+    const found = this.storage.loadFinds();
+    this.ui.toast(`Một trang sổ tay (${PAGES.filter((p) => found.has(p.id)).length}/${PAGES.length}). Nhấn N để đọc`, 5);
+  }
+
+  /** Các mũi tên phấn quanh đài nước ở khu vườn đầu tiên. */
+  private watchPool() {
+    const change = this.level.checkPool();
+    if (change === 'stir') {
+      this.sound.play('hint');
+      this.ui.toast('Mặt nước khẽ rung lên, rồi lại lặng', 4);
+    } else if (change === 'open') {
+      this.storage.addFind(HIDDEN_LEVEL.id);
+      this.sound.play('stone');
+      this.level.rig.shake(0.5);
+      this.ui.toast('Nước rút hết. Dưới đáy là một bầu trời đầy sao', 5);
+    }
+  }
+
   private async start(stage: Stage) {
     if (this.loading) return;
     this.sound.unlock();
     this.sound.play('click');
     void this.input.lock();
     this.pauseAfterLoad = false;
-    await this.load(() => new Level(stage, this.view.camera, this.settings.view));
+    await this.load(() => new Level(stage, this.view.camera, this.settings.view, this.hidesPage(stage)));
     this.level.rig.calm = this.settings.motion === 'calm';
     this.hints = new Hints();
     this.lastProgress = 0;
@@ -273,10 +303,10 @@ export class Game {
     this.setScreen('playing');
     this.sound.startAmbience(stage.theme);
     this.sound.setPaused(false);
-    const level = LEVELS.find((l) => l.id === stage.levelId);
+    const level = findLevel(stage.levelId);
     const goal = `Tìm đủ ${stage.spec.keys} chìa khóa để mở cổng sắt${stage.spec.routes.length > 1 ? ', hoặc tìm một lối ra khác' : ''}.`;
     this.pressed = false;
-    this.ui.intro(stage.theme, level ? `Màn ${LEVELS.indexOf(level) + 1} · ${level.name}` : THEME_LABELS[stage.theme], level?.idea ?? goal);
+    this.ui.intro(stage.theme, level ? `Màn ${levelNumber(level)} · ${level.name}` : THEME_LABELS[stage.theme], level?.idea ?? goal);
     this.updateHud(null);
     this.showDragHint();
     // Người chơi đã chuyển sang cửa sổ khác trong lúc tải.
@@ -334,11 +364,16 @@ export class Game {
       this.minimapClock = 0;
     } else if (code === 'KeyH') {
       this.hint();
+    } else if (code === 'KeyN') {
+      if (PAGES.some((p) => this.storage.loadFinds().has(p.id))) {
+        this.pause();
+        this.ui.openNotebook();
+      } else this.ui.toast('Bạn chưa nhặt được trang sổ tay nào', 2);
     } else if (code === 'KeyR') {
       this.toggleRun();
     } else if (code === 'KeyM') {
       if (this.level.stage.minimap) this.minimapOn = !this.minimapOn;
-      else this.ui.toast('Độ khó này không có bản đồ', 1.6);
+      else this.ui.toast('Ở đây không có bản đồ', 1.6);
       this.minimapClock = 0;
     }
   }
@@ -434,7 +469,7 @@ export class Game {
         sound.play(result === 'reset' ? 'leverReset' : 'lever');
         if (result === 'reset') {
           level.props.rejectLever(action.lever);
-          ui.toast('Sai thứ tự, các cần bật trở lại. Thứ tự khắc trên cửa đá', 4);
+          ui.toast(`Sai thứ tự, các cần bật trở lại. ${level.plan.worn ? 'Cửa đá đã mòn, thứ tự phải tìm ở nơi khác' : 'Thứ tự khắc trên cửa đá'}`, 4);
         } else if (result === 'opened') {
           sound.play('stone');
           ui.toast('Cửa đá đang mở!', 3.5);
@@ -452,6 +487,9 @@ export class Game {
         ui.toast('Đã buộc dây. Nhấn E để leo xuống', 3.5);
       } else if (action.kind === 'up' || action.kind === 'down') {
         void this.climb();
+        return null;
+      } else if (action.kind === 'dive') {
+        void this.start(journeyStage(HIDDEN_LEVEL.id)!);
         return null;
       } else sound.play('locked');
       // Vừa làm xong thì lời nhắc cũ không còn đúng.
@@ -472,7 +510,8 @@ export class Game {
     this.seconds += dt;
     const { picked, chopped } = level.update(dt, this.input, this.settings.sensitivity);
     for (const { kind } of picked) {
-      sound.play(kind);
+      sound.play(kind === 'page' ? 'pickup' : kind);
+      if (kind === 'page') this.pickPage();
       if (kind !== 'key') continue;
       this.progressed();
       if (level.objectives.addKey()) {
@@ -498,7 +537,7 @@ export class Game {
       if (this.torchWasLit && !level.fuel.lit) {
         sound.play('torchOut');
         const lamp = level.light === 'torch' ? 'Đuốc' : 'Đèn';
-        ui.toast(level.items.list.some((i) => i.kind !== 'key' && !i.taken)
+        ui.toast(level.items.list.some((i) => i.kind !== 'key' && i.kind !== 'page' && !i.taken)
           ? `${lamp} đã tắt! Hãy tìm củi hoặc dầu đang phát sáng`
           : `${lamp} đã tắt và không còn gì để đốt. Hãy men theo tường, hoặc nhấn H`, 4);
       }
@@ -516,6 +555,8 @@ export class Game {
       this.lastProgress = Infinity;
       ui.toast('Bí đường? Nhấn H để xin gợi ý', 4);
     }
+    // Sau cùng, để lời báo nước rút không bị câu báo trời tối đè mất.
+    this.watchPool();
     this.updateHud(prompt);
     this.checkExit(dt);
   }
@@ -551,7 +592,9 @@ export class Game {
     const first = !spec.routes.some((k) => before[k]);
     const newRecord = this.storage.submitLevel(levelId, route.kind, result);
     const done = this.storage.loadJourney()[levelId] ?? {};
-    const next = LEVELS[LEVELS.findIndex((l) => l.id === levelId) + 1];
+    const index = LEVELS.findIndex((l) => l.id === levelId);
+    // Màn ẩn không nằm trong dãy nên không có màn kế.
+    const next = index < 0 ? undefined : LEVELS[index + 1];
     return {
       ...common, newRecord, best: done[route.kind] ?? result,
       journey: {

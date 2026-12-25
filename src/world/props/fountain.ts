@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { surfaces } from '../textures';
-import { mesh } from './parts';
+import { canvasTexture, surfaces } from '../textures';
+import { halo, mesh } from './parts';
 
 /** Nửa bề rộng vùng chặn bước chân quanh bể nước. */
 export const FOUNTAIN_RADIUS = 1;
@@ -33,6 +33,36 @@ function streaks() {
   return shared = map;
 }
 
+/** Bầu trời đêm nhìn thấy dưới đáy bể. */
+let night: THREE.Texture | undefined;
+const nightTexture = () => (night ??= canvasTexture(256, (c) => {
+  const g = c.createRadialGradient(128, 128, 20, 128, 128, 128);
+  g.addColorStop(0, '#2f62c0');
+  g.addColorStop(1, '#0a1640');
+  c.fillStyle = g;
+  c.fillRect(0, 0, 256, 256);
+  c.lineCap = 'round';
+  // Các nét cọ uốn quanh tâm.
+  for (let i = 0; i < 240; i++) {
+    const r = 30 + ((i * 47) % 98), a = i * 2.4;
+    c.strokeStyle = `hsl(${205 + (i % 5) * 7} 70% ${32 + ((i * 13) % 34)}% / 0.6)`;
+    c.lineWidth = 2 + (i % 3);
+    c.beginPath();
+    c.arc(128, 128, r, a, a + 0.35);
+    c.stroke();
+  }
+  for (let i = 0; i < 22; i++) {
+    const r = 48 + ((i * 31) % 70), a = i * 2.4 + 0.7;
+    const [x, y, s] = [128 + Math.cos(a) * r, 128 + Math.sin(a) * r, 5 + (i % 3) * 3];
+    const star = c.createRadialGradient(x, y, 0, x, y, s);
+    star.addColorStop(0, '#fffbe0');
+    star.addColorStop(0.35, '#ffe07a');
+    star.addColorStop(1, 'rgba(255,214,90,0)');
+    c.fillStyle = star;
+    c.fillRect(x - s, y - s, s * 2, s * 2);
+  }
+}));
+
 /** Đài phun nước hai tầng giữa phòng trống trong vườn. */
 export class Fountain {
   readonly group = new THREE.Group();
@@ -41,6 +71,13 @@ export class Fountain {
   private readonly sheet: THREE.DataTexture;
   private readonly drops: THREE.InstancedMesh;
   private readonly m = new THREE.Matrix4();
+  /** Mọi mặt nước, ẩn đi khi bể đã cạn. */
+  private readonly wet: THREE.Object3D[];
+  private readonly sky: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private readonly glow: THREE.Sprite;
+  /** 0 đầy nước, 1 đã cạn. */
+  private drained = 0;
+  dry = false;
 
   constructor(x: number, z: number) {
     this.group.position.set(x, 0, z);
@@ -68,13 +105,31 @@ export class Fountain {
       new THREE.MeshStandardMaterial({ color: 0xcfeaf0, map: this.sheet, roughness: 0.25, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }));
     this.drops = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.017), new THREE.MeshStandardMaterial({ color: 0xe4f6fa, roughness: 0.15 }), DROPS);
     this.drops.frustumCulled = false;
-    this.group.add(this.pool, small, fall, this.drops);
+    this.wet = [this.pool, small, fall, this.drops];
+    // Vẽ sẵn từ đầu dưới dạng ẩn, để lúc nước rút không phải dựng thêm gì.
+    this.sky = new THREE.Mesh(new THREE.CircleGeometry(0.83, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: nightTexture(), fog: false }));
+    this.sky.position.y = 0.3;
+    this.glow = halo(0x5a9cff, 4.2, 0);
+    this.glow.position.y = 0.6;
+    this.sky.visible = this.glow.visible = false;
+    this.group.add(...this.wet, this.sky, this.glow);
     this.update(0);
   }
+
+  drain() { this.dry = this.sky.visible = this.glow.visible = true; }
 
   update(dt: number) {
     this.time += dt;
     const t = this.time;
+    if (this.dry) {
+      this.drained = Math.min(1, this.drained + dt / 3);
+      this.pool.position.y = THREE.MathUtils.lerp(POOL, 0.24, this.drained);
+      // Tia và màn nước tắt trước, mặt bể hạ dần rồi mới mất.
+      this.wet.forEach((o, i) => { o.visible = i ? this.drained < 0.15 : this.drained < 1; });
+      this.sky.rotation.y = -t * 0.12;
+      this.glow.material.opacity = this.drained * (0.42 + Math.sin(t * 1.6) * 0.08);
+      if (this.drained === 1) return;
+    }
     this.sheet.offset.y = (t * 0.9) % 1;
     // Sóng tròn lan ra từ chỗ màn nước rơi xuống.
     const { position } = this.pool.geometry.attributes;

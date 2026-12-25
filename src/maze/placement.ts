@@ -33,6 +33,8 @@ export interface LevelPlan {
   rooms: Room[];
   /** Theo đúng thứ tự phải gạt. */
   levers: Lever[];
+  /** Cửa đá đã mòn, không còn khắc thứ tự. */
+  worn: boolean;
   /** Giếng giữa mê cung; `seconds` là thời gian chuẩn để mang dây tới miệng giếng. */
   well: { cell: number; seconds: number } | null;
   /** Các ô có vụn gỗ, đi từ cửa gỗ tới chỗ để rìu. */
@@ -192,7 +194,7 @@ function build(seed: number, rng: Rng, spec: LevelSpec, anywhere: boolean): Leve
       door.seconds = axeSeconds(empty, loaded);
     }
   }
-  return { seed, maze, start, routes, keys, fuel, tools, levers, well, chips, rooms, bolts };
+  return { seed, maze, start, routes, keys, fuel, tools, levers, worn: spec.worn ?? false, well, chips, rooms, bolts };
 }
 
 /** Chỗ để công cụ lúc đầu và chỗ dựng cần gạt: sát tường để không chắn lối đi. */

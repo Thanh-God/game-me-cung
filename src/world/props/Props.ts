@@ -50,7 +50,7 @@ export class Props {
     };
     for (const { kind, cell, dir } of plan.routes) {
       if (kind === 'axe') add(this.wood = new WoodDoor(world, maze, cell, dir), cell, dir);
-      else if (kind === 'levers') add(new SlabDoor(world, maze, cell, dir, plan.levers, objectives.down), cell, dir);
+      else if (kind === 'levers') add(new SlabDoor(world, maze, cell, dir, plan.levers, objectives.down, plan.worn), cell, dir);
       else if (kind === 'secret') add(new SecretWall(world, maze, cell, dir), cell, dir);
       else add(new IronGate(world, maze, cell, dir), cell, dir);
     }
@@ -173,7 +173,10 @@ export class Props {
   rejectLever(lever: Lever) { this.levers.find((l) => l.lever === lever)?.nudge(); }
 
   /** Tâm các đài nước, để phát tiếng nước đúng chỗ. */
-  get springs() { return this.fountains.map((f) => f.group.position); }
+  get springs() { return this.fountains.filter((f) => !f.dry).map((f) => f.group.position); }
+
+  /** Rút cạn đài nước đầu tiên, để lộ bầu trời dưới đáy. */
+  drain() { this.fountains[0]?.drain(); }
 
   /** Cập nhật cửa; trả về các cạnh vừa thông để mở va chạm. */
   update(dt: number): { cell: number; dir: number }[] {

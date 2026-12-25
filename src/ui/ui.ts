@@ -1,4 +1,5 @@
 import '@fontsource/alegreya/800.css';
+import '@fontsource/alegreya/400-italic.css';
 import '@fontsource/alegreya-sans/400.css';
 import '@fontsource/alegreya-sans/500.css';
 import '@fontsource/alegreya-sans/700.css';
@@ -6,9 +7,11 @@ import './style.css';
 import { DIFFICULTIES, THEME_LABELS, STARS, type ThemeId } from '../config';
 import { DEFAULT_SETTINGS, type Ui, type UiCallbacks, type Settings, type Screen } from '../contracts';
 import { createStorage } from '../storage';
-import { freeSpec, LEVELS, ROUTE_LABELS, TOOL_LABELS, type ToolKind } from '../levels';
+import { findLevel, freeSpec, HIDDEN_LEVEL, levelNumber, LEVELS, ROUTE_LABELS, TOOL_LABELS, type JourneyLevel, type ToolKind } from '../levels';
 import type { Objective } from '../contracts';
+import { PAGES } from '../notebook';
 import { drawMap } from './map';
+import { createNotebook } from './notebook';
 import { hundredths } from '../maze/placement';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -45,7 +48,7 @@ const controls = `<div class="controls">
   <span><kbd>V</kbd> Đổi góc nhìn</span><span><kbd>M</kbd> Bản đồ</span>
   <span><kbd>E</kbd> / <kbd>Chuột trái</kbd> Tương tác</span><span><kbd>Q</kbd> Đặt đồ xuống</span>
   <span><kbd>F</kbd> Vẽ/xóa dấu phấn</span><span><kbd>H</kbd> Xin gợi ý</span>
-  <span><kbd>Esc</kbd> Tạm dừng</span>
+  <span><kbd>N</kbd> Đọc sổ tay</span>  <span><kbd>Esc</kbd> Tạm dừng</span>
 </div>`;
 const ropeIcon = `<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 11a2 2 0 1 0 2 2 4 4 0 1 0-4 4 6 6 0 1 0 6-6M18 16q0 5 4 5"/></svg>`;
 const rules = `<ul class="rules">
@@ -58,6 +61,7 @@ const rules = `<ul class="rules">
   <li>Để ý bụi, gió lùa và ngọn lửa bị thổi nghiêng. Có thể đẩy <b>tường giả</b> bằng <kbd>E</kbd>.</li>
   <li><b>Đuốc và đèn</b> hao nhiên liệu trong hầm. Củi thêm một ít, dầu làm đầy. Hết sáng vẫn chơi tiếp được.</li>
   <li><b>Gợi ý</b>: nhấn <kbd>H</kbd> để biết hướng, nhấn lần nữa thì đom đóm dẫn đường nhưng được tối đa 2 sao.</li>
+  <li><b>Sổ tay</b>: mỗi màn Hành trình giấu trang sổ ở ngõ cụt xa đường chính. Nhặt là giữ luôn, kể cả khi chưa thoát.</li>
 </ul>`;
 
 export function createUi(root: HTMLElement, callbacks: UiCallbacks): Ui {
@@ -71,6 +75,7 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks): Ui {
       <div class="modes" role="group" aria-label="Chế độ chơi">
         <button type="button" id="journeyTab" aria-controls="journey">Hành trình</button>
         <button type="button" id="freeTab" aria-controls="free">Chơi tự do</button>
+        <button type="button" class="read"></button>
       </div>
       <div id="journey"><div id="levels"></div><p id="idea"></p><div id="routes"></div></div>
       <div id="free" hidden>
@@ -90,11 +95,13 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks): Ui {
       <button type="button" class="primary" id="resume">Tiếp tục</button>
       <div class="pair"><button type="button" id="restart">Chơi lại màn này</button>
         <button type="button" class="back">Về trình đơn</button></div>
+      <button type="button" class="read"></button>
       ${view}
       <details name="pause-help"><summary>Cài đặt</summary>${options}</details>
       <details name="pause-help"><summary>Phím điều khiển</summary>${controls}</details>
       <details name="pause-help"><summary>Luật chơi</summary>${rules}</details>
     </form>
+    <section class="panel" id="notebook" tabindex="-1" aria-label="Sổ tay thất lạc" hidden></section>
     <section class="panel" id="results" hidden>
       <h2>Đã thoát mê cung!</h2><p id="level"></p><p id="route"></p>
       <p id="progress"></p><strong id="unlock"></strong>
@@ -133,7 +140,7 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks): Ui {
   const run = el('#run'), clock = el('#clock'), hour = el('#clock time');
   run.onclick = () => { run.blur(); callbacks.onToggleRun(); };
   let lastMinute = -1, auto = false, moving = false;
-  let journey = true, selected = LEVELS[0];
+  let journey = true, selected = LEVELS[0], shown: readonly JourneyLevel[] = LEVELS;
   /** Bối cảnh của ván đang chơi; null khi ở menu. */
   let playing: ThemeId | null = null;
   const list = el('#levels');
@@ -144,7 +151,7 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks): Ui {
     callbacks.onPreview(theme);
   }
   function select(index: number, notify = true) {
-    selected = LEVELS[index];
+    selected = shown[index];
     Array.from(list.children).forEach((row, i) => row.setAttribute('aria-pressed', String(index === i)));
     el('#idea').textContent = selected.idea;
     refreshRoutes();
@@ -166,21 +173,40 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks): Ui {
       line.textContent = `Còn ${missing} lối chưa tìm ra`;
       el('#routes').append(line);
     }
+    const finds = storage.loadFinds();
+    const lost = PAGES.filter(p => p.levelId === selected.id && !finds.has(p.id)).length;
+    // Chưa từng nhặt trang nào thì để người chơi tự bất ngờ.
+    if (lost && PAGES.some(p => finds.has(p.id))) {
+      const line = document.createElement('div');
+      line.className = 'missing';
+      line.textContent = `Còn ${lost} trang sổ tay giấu ở đây`;
+      el('#routes').append(line);
+    }
+  }
+  function refreshNotebook() {
+    const finds = storage.loadFinds(), count = PAGES.filter(p => finds.has(p.id)).length;
+    for (const button of root.querySelectorAll<HTMLElement>('.read')) {
+      button.hidden = !count;
+      button.textContent = `Sổ tay ${count}/${PAGES.length}`;
+    }
   }
   function refreshLevels() {
     const saved = storage.loadJourney();
-    const stars = LEVELS.map(level => level.routes.map(route => saved[level.id]?.[route]?.stars ?? 0).filter(Boolean));
+    shown = storage.loadFinds().has(HIDDEN_LEVEL.id) || saved[HIDDEN_LEVEL.id] ? [...LEVELS, HIDDEN_LEVEL] : LEVELS;
+    const stars = shown.map(level => level.routes.map(route => saved[level.id]?.[route]?.stars ?? 0).filter(Boolean));
     let target = 0, pending = -1;
-    list.replaceChildren(...LEVELS.map((level, i) => {
+    list.replaceChildren(...shown.map((level, i) => {
       const row = document.createElement('button');
       row.type = 'button';
-      row.disabled = i > 0 && !stars[i - 1].length;
-      if (!row.disabled) {
+      const hidden = level === HIDDEN_LEVEL;
+      row.disabled = !hidden && i > 0 && !stars[i - 1].length;
+      // Màn ẩn mở lúc nào cũng được nên không chen vào thứ tự hành trình.
+      if (!row.disabled && !hidden) {
         target = i;
         if (!stars[i].length) pending = i;
       }
       const best = Math.max(0, ...stars[i]);
-      row.innerHTML = `<b>${pad(i + 1)}</b><span><strong>${level.name}</strong>
+      row.innerHTML = `<b>${pad(levelNumber(level))}</b><span><strong>${level.name}</strong>
         <small>${THEME_LABELS[level.theme]} · ${progress(stars[i].length, level.routes.length)}</small></span>
         <span class="score" aria-label="${best} sao">${starRow(best)}</span>
         ${row.disabled ? '<small class="locked">Đã khóa</small>' : ''}`;
@@ -237,6 +263,20 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks): Ui {
   });
   const toast = el('#toast'), loading = el('#loading');
   let timeout: number;
+  /** Bảng nằm dưới cuốn sổ, hiện lại khi gấp sổ; null thì gấp sổ là chơi tiếp. */
+  let under: HTMLElement | null = null;
+  const notebook = el('#notebook');
+  const readNotebook = createNotebook(notebook, () => storage.loadFinds(), () => {
+    if (!under) return callbacks.onResume();
+    notebook.hidden = true;
+    under.hidden = false;
+    focusPrimary();
+  });
+  root.querySelectorAll<HTMLButtonElement>('.read').forEach(b => b.onclick = () => {
+    under = b.closest<HTMLElement>('.panel')!;
+    under.hidden = true;
+    readNotebook();
+  });
   function focusPrimary() {
     root.querySelector<HTMLElement>('.panel:not([hidden]) .primary:not([hidden])')?.focus({ preventScroll: true });
   }
@@ -244,6 +284,7 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks): Ui {
     clearTimeout(timeout);
     toast.textContent = '';
     root.dataset.screen = screen;
+    refreshNotebook();
     for (const panel of root.querySelectorAll<HTMLElement>('.panel, #playing')) {
       panel.hidden = panel.id !== screen;
       if (!panel.hidden) panel.scrollTop = 0;
@@ -279,7 +320,7 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks): Ui {
     intro(theme, title, text) {
       playing = theme;
       root.dataset.theme = theme;
-      const level = LEVELS.find(l => title.endsWith(l.name));
+      const level = [...LEVELS, HIDDEN_LEVEL].find(l => title.endsWith(l.name));
       if (journey && level) selected = level;
       el('#status strong').textContent = title;
       intro.querySelector('strong')!.textContent = title;
@@ -373,6 +414,11 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks): Ui {
         }
       }
     },
+    openNotebook() {
+      under = null;
+      el('#paused').hidden = true;
+      readNotebook();
+    },
     updateMinimap: state => drawMap(map, state),
     toast(message, seconds = 2.5) {
       clearTimeout(timeout);
@@ -382,11 +428,11 @@ export function createUi(root: HTMLElement, callbacks: UiCallbacks): Ui {
     },
     showResults(r) {
       const j = r.journey, next = j?.nextId ?? null;
-      el('#level').textContent = j ? LEVELS.find(l => l.id === j.levelId)?.name ?? ''
+      el('#level').textContent = j ? findLevel(j.levelId)?.name ?? ''
         : THEME_LABELS[r.theme] + ' · ' + DIFFICULTIES[r.difficulty].label;
       el('#route').textContent = 'Lối thoát · ' + ROUTE_LABELS[r.route];
       el('#progress').textContent = j ? progress(j.found, j.total) : '';
-      el('#unlock').textContent = !j ? '' : next === null ? 'Chúc mừng bạn đã hoàn thành Hành trình!'
+      el('#unlock').textContent = !j ? '' : j.levelId === HIDDEN_LEVEL.id ? 'Bạn đã đi hết những gì cuốn sổ còn nhớ!' : next === null ? 'Chúc mừng bạn đã hoàn thành Hành trình!'
         : j.unlocked ? 'Đã mở khóa ' + (LEVELS.find(l => l.id === next)?.name ?? 'màn tiếp theo') + '!' : '';
       el('#new').hidden = !!j;
       el('#next').hidden = next === null;

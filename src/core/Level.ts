@@ -5,6 +5,8 @@ import { DX, DY } from '../maze/generate';
 import { MazeCollider } from '../maze/collision';
 import { distancesFrom } from '../maze/path';
 import { FOUNTAIN_RADIUS } from '../world/props/fountain';
+import { placePage } from '../maze/pages';
+import { HIDDEN_DOOR } from '../levels';
 import { createLevel, toolSpot, type LevelPlan } from '../maze/placement';
 import { CameraRig } from '../player/CameraRig';
 import { CHOP_IMPACT, chopAngle } from '../player/Body';
@@ -23,6 +25,7 @@ import { createGarden } from '../world/themes/garden';
 import type { World } from '../world/themes/theme';
 import type { Input } from './Input';
 import { Objectives, type Stance } from './Objectives';
+import { Pool } from './Pool';
 import type { Stage } from './stage';
 
 const TURN_SPEED = 2.4;
@@ -38,6 +41,8 @@ export class Level {
   readonly objectives: Objectives;
   readonly props: Props;
   readonly visited = new Set<number>();
+  /** Đài nước dẫn tới màn ẩn; null ở mọi màn khác. */
+  readonly pool: Pool | null;
   cell: number;
   private readonly world: World;
   private readonly collider: MazeCollider;
@@ -56,8 +61,8 @@ export class Level {
   /** Số ô đường đi từ tường giả tới từng ô, để tính tiếng gió; null nếu màn không có. */
   private draftMap: Int32Array | null = null;
 
-  /** `sky`: màu trời trên miệng giếng khi đây là hầm dưới giếng. */
-  constructor(readonly stage: Stage, camera: THREE.PerspectiveCamera, view: ViewMode, sky = new THREE.Color(0xcfe6ff)) {
+  /** `page`: còn trang sổ tay chưa nhặt. `sky`: màu trời trên miệng giếng khi đây là hầm dưới giếng. */
+  constructor(readonly stage: Stage, camera: THREE.PerspectiveCamera, view: ViewMode, page = false, sky = new THREE.Color(0xcfe6ff)) {
     const { seed, spec } = stage;
     const dungeon = stage.theme === 'dungeon';
     this.plan = createLevel(seed, spec);
@@ -67,15 +72,17 @@ export class Level {
       const { x, z } = toolSpot(this.plan, tool);
       this.collider.block(x, z, 0.26);
     }
-    this.world = (dungeon ? createDungeon : createGarden)(this.plan, this.scene);
-    this.items = new Items(this.plan);
+    if (spec.hour !== undefined) this.time = DAY.seconds * (((spec.hour - DAY.startHour + 24) % 24) / 24);
+    this.world = dungeon ? createDungeon(this.plan, this.scene) : createGarden(this.plan, this.scene, spec.still ? this.time : null);
+    this.items = new Items(this.plan, page ? placePage(this.plan) : null);
     // Dây buông sát một bức tường của ô đầu, để giữa ô còn chỗ đứng.
     const side = [0, 1, 2, 3].find((d) => maze.hasWall(start, d))!;
     const rope = stage.underground ? { x: (maze.x(start) + DX[side] * 0.2) * CELL, z: (maze.y(start) + DY[side] * 0.2) * CELL, sky } : null;
     this.objectives = new Objectives(this.plan, rope);
     this.props = new Props(this.plan, this.world, this.objectives, rope);
+    const [spring] = this.props.springs;
+    this.pool = stage.levelId === HIDDEN_DOOR && spring ? new Pool(spring.x, spring.z) : null;
     this.mapDraft();
-    if (spec.hour !== undefined) this.time = DAY.seconds * (((spec.hour - DAY.startHour + 24) % 24) / 24);
     this.motes = dungeon ? new Motes(90, 0xffa060, 0.035, 0.5) : new Motes(70, 0xfff2b0, 0.05, 0.6);
     this.creatures = (dungeon ? dungeonCreatures : gardenCreatures)(this.plan, this.world.wallHeight);
     this.scene.add(this.world.group, this.items.group, this.props.group, this.motes.points, this.creatures.group,
@@ -215,6 +222,18 @@ export class Level {
     return this.marks.toggle({ ...spot, yaw: this.rig.yaw });
   }
 
+  /** Xem các mũi tên phấn quanh đài nước đã đúng chưa. */
+  checkPool() {
+    const { pool } = this;
+    const change = pool?.check(this.marks.list, this.night) ?? null;
+    if (pool && change === 'open') {
+      this.props.drain();
+      this.objectives.pool = pool;
+      this.sparks.burst(pool.x, 0.9, pool.z, 0x8fc0ff, 60, 2.6, 1.5);
+    }
+    return change;
+  }
+
   /** Cho đom đóm bay dọc các ô này, bắt đầu từ chỗ người chơi. */
   lead(path: number[]) {
     const { x, z } = this.player.position;
@@ -322,11 +341,11 @@ export class Level {
     this.motes.update(this.time, player.position);
     if (!this.fuel) this.motes.material.opacity = 0.6 * (1 - this.night);
     const picked = this.items.update(this.time, player.position, (kind) =>
-      input !== null && (kind === 'key' || (this.fuel?.accepts(kind) ?? false)));
+      input !== null && (kind === 'key' || kind === 'page' || (this.fuel?.accepts(kind) ?? false)));
     for (const { kind, mesh } of picked) {
-      if (kind !== 'key') this.fuel?.add(kind);
+      if (kind !== 'key' && kind !== 'page') this.fuel?.add(kind);
       const { x, y, z } = mesh.position;
-      this.sparks.burst(x, y, z, kind === 'key' ? 0xffc858 : 0xff7a28, 34, 2.4);
+      this.sparks.burst(x, y, z, kind === 'key' ? 0xffc858 : kind === 'page' ? 0xa8ccff : 0xff7a28, 34, 2.4);
     }
     this.sparks.update(dt);
     this.fireflies.update(this.time, dt);

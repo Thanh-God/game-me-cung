@@ -31,6 +31,14 @@ Mục tiêu: thêm ba cách thoát còn thiếu, giếng dẫn xuống bản đ�
 
 Chơi tự do: độ khó Vừa và Khó thêm cần gạt trong hầm ngục, thêm giếng trong khu vườn.
 
+## Sổ tay thất lạc và màn ẩn
+
+- Mỗi màn hành trình giấu một trang, thêm một trang dưới mỗi cái giếng: tổng cộng 10 trang (`src/notebook.ts`). Trang nằm ở ngõ cụt xa mọi thứ phải ghé qua (`src/maze/pages.ts`), không đụng tới cách sinh mê cung, thời gian chuẩn hay kỷ lục.
+- Nhặt là lưu ngay, kể cả khi chưa thoát. Nhấn N hoặc nút "Sổ tay" để đọc. Game không bao giờ chỉ đường tới trang sổ.
+- Trang 1 đến 4 và 6 dạy những bí mật sẵn có. Trang 5, 7, 8, 9 ghép lại thành cách vào màn ẩn; trang 10 nói về cửa đá mòn.
+- Cách vào (**lộ bí mật**): ở đài nước của màn 1, vẽ ít nhất bốn mũi tên phấn vây quanh và cùng chỉ vào bể (`src/core/Pool.ts`), rồi chờ trời tối. Ban ngày nước chỉ rung lên để báo là đã đúng. Không cần đủ trang vẫn vào được nếu tự đoán ra.
+- Màn 9 "Bầu trời dưới nước": đêm vĩnh viễn, không bản đồ. Cửa đá đã mòn, thứ tự gạt cần là ký hiệu cùng số vạch ở góc trang 7, 2, 9, 5. Đổi seed của màn này thì phải sửa các góc trang, đã có test canh. Lối thứ hai là giếng, dưới đó phải tìm rìu.
+
 ## Hình ảnh
 
 - Đã có: tia sáng rọi từ miệng giếng; tượng thú trong vườn; mỗi phòng trong hầm một mốc (chậu lửa, cột gãy, quan tài đá, bàn thờ) và một sắc đá riêng; lửa đuốc ngả theo gió gần tường giả.
@@ -40,7 +48,7 @@ Chơi tự do: độ khó Vừa và Khó thêm cần gạt trong hầm ngục, t
 
 ## Bot thử game
 
-`scripts/thu-game.js` tự chơi trên trang dev (mở với `?mute`): `kiemTra()` thử lại các lỗi từng gặp, `diMan(0)` tới `diMan(7)` thoát từng màn bằng mọi lối. Cách gọi ghi ở đầu file.
+`scripts/thu-game.js` tự chơi trên trang dev (mở với `?mute`): `kiemTra()` thử lại các lỗi từng gặp, `diMan(0)` tới `diMan(8)` thoát từng màn, 8 là màn ẩn, bằng mọi lối. Cách gọi ghi ở đầu file.
 
 ## Không làm
 

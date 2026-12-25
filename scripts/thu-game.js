@@ -1,10 +1,10 @@
 // Bot thử game trên trang dev. Mở http://localhost:5183/?mute rồi chạy trong bảng điều khiển:
 //   const bot = await import('/scripts/thu-game.js');
 //   await bot.kiemTra();      // các lỗi từng gặp
-//   await bot.diMan(0);       // thoát màn đầu bằng từng lối; 0 tới 7
+//   await bot.diMan(0);       // thoát màn đầu bằng từng lối; 0 tới 7, 8 là màn ẩn
 // Mỗi dòng kết quả có `dat`. Bot ghi kỷ lục vào localStorage của trang đang mở.
 const { journeyStage } = await import('/src/core/stage.ts');
-const { LEVELS } = await import('/src/levels.ts');
+const { LEVELS, HIDDEN_LEVEL } = await import('/src/levels.ts');
 const { game } = window;
 if (!game) throw new Error('Chỉ chạy được trên trang dev');
 
@@ -175,7 +175,7 @@ async function escape(kind) {
 
 /** Thoát màn thứ `index` bằng từng lối. */
 export async function diMan(index) {
-  const level = LEVELS[index];
+  const level = [...LEVELS, HIDDEN_LEVEL][index];
   const results = [];
   for (const kind of level.routes) {
     await begin(level.id);
@@ -192,6 +192,59 @@ async function spy(target, name, work) {
   target[name] = (...args) => { calls.push(args); return original(...args); };
   try { await work(); } finally { target[name] = original; }
   return calls;
+}
+
+/** Nhặt trang sổ, mở sổ, rồi vẽ phấn quanh đài nước để vào màn ẩn. */
+async function soTay(check) {
+  // Dùng sổ trống riêng để không phụ thuộc và không đụng tới các trang đã nhặt.
+  const { storage } = game;
+  const { loadFinds, addFind } = storage;
+  const finds = new Set();
+  storage.loadFinds = () => new Set(finds);
+  storage.addFind = (id) => finds.size !== finds.add(id).size;
+  try {
+    await begin('vuon-nhap-mon');
+    const page = game.level.items.list.find((i) => i.kind === 'page');
+    go(page.cell);
+    run(2);
+    check('nhặt được trang sổ', page.taken && finds.has('vuon-nhap-mon'), toast());
+    tap('KeyN');
+    const book = document.querySelector('#notebook');
+    check('phím N mở sổ và tạm dừng', !book.hidden && game.screen === 'paused');
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyN', bubbles: true }));
+    check('nhấn N lần nữa thì gấp sổ và chơi tiếp', book.hidden && game.screen === 'playing', game.screen);
+
+    const { level } = game;
+    const { pool, player: { position } } = level;
+    for (const [dx, dz] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) {
+      go(level.collider.cellAt(pool.x + dx, pool.z + dz));
+      look(pool.x, pool.z);
+      run(3);
+      tap('KeyF');
+    }
+    run(2);
+    check('ban ngày nước chỉ rung', !pool.open && toast().startsWith('Mặt nước'), toast());
+    for (let i = 0; i < 200 && !pool.open; i++) run(30);
+    check('lời báo nước rút không bị đè mất', toast().startsWith('Nước rút'), toast());
+    run(120);
+    check('trời tối thì nước rút và nhớ màn ẩn', pool.open && finds.has(HIDDEN_LEVEL.id) && level.water === null, level.hour.toFixed(1));
+    walkTo(pool.x, pool.z, 1.7, 120);
+    look(pool.x, pool.z);
+    run(3);
+    check('có lời nhắc bước xuống', prompt()?.startsWith('Bước xuống'), `${prompt()} ${Math.hypot(position.x - pool.x, position.z - pool.z).toFixed(1)}`);
+    press();
+    for (let i = 0; i < 150 && (game.level === level || game.loading); i++) await wait(60);
+    // Trang không có tiêu điểm thì trình duyệt trả lại con trỏ và game tự tạm dừng.
+    if (game.screen === 'paused') game.resume();
+    check('sang được màn ẩn', game.level.stage.levelId === HIDDEN_LEVEL.id && game.screen === 'playing', game.screen);
+    const { hour } = game.level;
+    run(300);
+    check('đêm ở màn ẩn không trôi', game.level.hour === hour && game.level.night === 1, hour);
+    await begin('vuon-nhap-mon');
+    check('trang đã nhặt không hiện lại', !game.level.items.list.some((i) => i.kind === 'page'));
+  } finally {
+    Object.assign(storage, { loadFinds, addFind });
+  }
 }
 
 /** Thử lại từng lỗi đã gặp. */
@@ -274,5 +327,6 @@ export async function kiemTra() {
   }
   await begin('vuon-nhap-mon');
   check('khung xương cũ được giải phóng khi đổi màn', freed > 0 && !skeletons.size, freed);
+  await soTay(check);
   return results;
 }

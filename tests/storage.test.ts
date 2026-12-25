@@ -172,3 +172,27 @@ it('đọc cài đặt lỗi một lần lúc mở game thì không quay về m�
   s.saveSettings({ ...loaded, volume: 0.1 });
   expect(createStorage(disk).loadSettings()).toEqual({ ...mine, volume: 0.1 });
 });
+
+it('giữ các trang sổ đã nhặt, không ghi trùng và bỏ qua dữ liệu hỏng', () => {
+  const disk = backing(), s = createStorage(disk);
+  expect(s.loadFinds().size).toBe(0);
+  expect(s.addFind('kho-cui')).toBe(true);
+  expect(s.addFind('kho-cui')).toBe(false);
+  expect(createStorage(disk).addFind('thanh-co')).toBe(true);
+  expect([...s.loadFinds()]).toEqual(['kho-cui', 'thanh-co']);
+  disk.setItem('mecung.v1.finds', JSON.stringify(['a', 3, null, 'a', { b: 1 }]));
+  expect([...s.loadFinds()]).toEqual(['a']);
+  disk.setItem('mecung.v1.finds', '{"a":1}');
+  expect([...s.loadFinds()]).toEqual([]);
+});
+
+it.each([0, 1, 2, 3].flatMap(bad => [1, 2, 3].map(length => [bad, length])))('đọc lỗi từ lần thứ %i, liền %i lần, không làm mất trang sổ cũ', (bad, length) => {
+  const { disk, arm, store } = flaky(bad, length);
+  createStorage(disk).addFind('kho-cui');
+  const s = createStorage(store);
+  arm();
+  s.addFind('thanh-co');
+  s.loadFinds();
+  s.loadFinds();
+  expect([...createStorage(disk).loadFinds()].sort()).toEqual(['kho-cui', 'thanh-co']);
+});

@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { CELL } from '../config';
 import type { FuelKind, LevelPlan } from '../maze/placement';
+import { canvasTexture } from './textures';
 import { halo, mesh } from './props/parts';
 
-export type ItemKind = 'key' | FuelKind;
+export type ItemKind = 'key' | 'page' | FuelKind;
 export interface Item { kind: ItemKind; cell: number; mesh: THREE.Group; taken: boolean }
 
 const PICKUP_RADIUS = 1.1;
@@ -41,16 +42,49 @@ function createOil() {
   return g;
 }
 
-const MODELS: Record<ItemKind, () => THREE.Group> = { key: createKey, wood: createWood, oil: createOil };
+let ink: THREE.Texture | undefined;
+const inkTexture = () => (ink ??= canvasTexture(128, (c) => {
+  c.fillStyle = '#ead9b0';
+  c.fillRect(0, 0, 128, 128);
+  c.strokeStyle = '#5a3d25';
+  c.lineWidth = 3;
+  c.beginPath();
+  c.arc(64, 42, 20, 0, Math.PI * 2);
+  c.moveTo(64, 12);
+  c.lineTo(64, 72);
+  for (let i = 0; i < 4; i++) {
+    c.moveTo(22, 84 + i * 11);
+    for (let x = 22; x <= (i === 3 ? 70 : 106); x += 7) c.lineTo(x, 84 + i * 11 + Math.sin(x * 1.7 + i) * 2);
+  }
+  c.stroke();
+}));
+
+/** Trang giấy hơi cong, hai mặt đều nhìn thấy. */
+function createPage() {
+  const paper = new THREE.PlaneGeometry(0.42, 0.56, 8, 8);
+  const { position } = paper.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i), y = position.getY(i);
+    position.setZ(i, x * x * 0.7 + Math.max(0, y - 0.1) ** 2 * 0.9);
+  }
+  paper.computeVertexNormals();
+  const g = new THREE.Group();
+  g.add(mesh(paper, new THREE.MeshStandardMaterial({ map: inkTexture(), roughness: 0.95, side: THREE.DoubleSide, emissive: 0xbfa878, emissiveMap: inkTexture(), emissiveIntensity: 0.45 })));
+  g.rotation.x = -0.15;
+  return g;
+}
+
+const MODELS: Record<ItemKind, () => THREE.Group> = { key: createKey, page: createPage, wood: createWood, oil: createOil };
 const HALOS: Record<ItemKind, [number, number, number]> = {
-  key: [0xffc04a, 1.5, 0.5], wood: [0xff6a1e, 1.0, 0.32], oil: [0xff8a1e, 1.4, 0.5],
+  key: [0xffc04a, 1.5, 0.5], page: [0x9cc4ff, 1.5, 0.35], wood: [0xff6a1e, 1.0, 0.32], oil: [0xff8a1e, 1.4, 0.5],
 };
 
 export class Items {
   readonly group = new THREE.Group();
   readonly list: Item[] = [];
 
-  constructor(plan: LevelPlan) {
+  /** `page`: ô có trang sổ tay, nếu còn chưa nhặt. */
+  constructor(plan: LevelPlan, page: number | null = null) {
     const { maze } = plan;
     const add = (kind: ItemKind, cell: number) => {
       const g = new THREE.Group();
@@ -61,6 +95,7 @@ export class Items {
     };
     plan.keys.forEach((c) => add('key', c));
     plan.fuel.forEach((f) => add(f.kind, f.cell));
+    if (page !== null) add('page', page);
   }
 
   /** Cập nhật chuyển động và trả về các vật phẩm vừa nhặt; `accepts` quyết định có nhặt hay để lại. */

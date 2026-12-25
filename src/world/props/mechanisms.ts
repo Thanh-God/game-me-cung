@@ -18,7 +18,7 @@ export class SlabDoor implements Door {
   private progress = 0;
   private opening = false;
 
-  constructor(world: World, maze: Maze, cell: number, dir: number, levers: Lever[], private readonly down: ReadonlySet<Lever>) {
+  constructor(world: World, maze: Maze, cell: number, dir: number, levers: Lever[], private readonly down: ReadonlySet<Lever>, worn = false) {
     this.group = frame(world, maze, cell, dir);
     const stone = new THREE.MeshStandardMaterial({ ...surfaces.rock(), color: 0x8f8a86, roughness: 0.85 });
     const dark = new THREE.MeshStandardMaterial({ color: 0x24211f, roughness: 1 });
@@ -29,6 +29,8 @@ export class SlabDoor implements Door {
       // Người đứng trong nhìn ra thì bên phải là -X.
       const x = ((levers.length - 1) / 2 - i) * gap;
       this.slab.add(mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.03, 28).rotateX(Math.PI / 2), dark, x, 1.5, -0.12));
+      // Cửa mòn chỉ còn các ô tròn trống.
+      if (worn) return carving;
       carving.mesh.position.set(x, 1.5, -0.142);
       carving.mesh.rotation.y = Math.PI;
       this.slab.add(carving.mesh);

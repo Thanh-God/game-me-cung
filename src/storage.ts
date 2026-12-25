@@ -67,7 +67,7 @@ export function createStorage(store?: Store | null): Storage {
   }
   const read = (key: string) => parse(memory.get(key) ?? readDisk(key));
   /** `readable`: vừa đọc được bản cũ. Không đọc được thì đừng ghi đè lên nó, chỉ giữ tạm trong bộ nhớ. */
-  function save(key: string, data: Settings | GameRecord | Journey, readable = readDisk(key) !== undefined) {
+  function save(key: string, data: Settings | GameRecord | Journey | string[], readable = readDisk(key) !== undefined) {
     const raw = JSON.stringify(data);
     if (disk && readable) {
       try {
@@ -83,7 +83,7 @@ export function createStorage(store?: Store | null): Storage {
    * Gộp bản trên đĩa với bản tạm trong bộ nhớ. `readable` phải là của chính lần đọc này:
    * đọc lại lần nữa để hỏi thì có thể nhận câu trả lời khác và ghi đè mất dữ liệu cũ.
    */
-  function load<T extends GameRecord | Journey | null>(key: string, merge: (copies: unknown[]) => T) {
+  function load<T extends GameRecord | Journey | string[] | null>(key: string, merge: (copies: unknown[]) => T) {
     const raw = readDisk(key), readable = raw !== undefined;
     const data = merge([parse(raw), parse(memory.get(key))]);
     // Trình duyệt đã cho đọc lại thì thử chuyển luôn bản tạm xuống đĩa.
@@ -108,7 +108,16 @@ export function createStorage(store?: Store | null): Storage {
     }
     return journey;
   });
+  const loadFinds = () => load('finds', copies =>
+    [...new Set(copies.flatMap(c => Array.isArray(c) ? c.filter(id => typeof id === 'string') : []))] as string[]);
   return {
+    loadFinds: () => new Set(loadFinds().data),
+    addFind(id) {
+      const { data, readable } = loadFinds();
+      if (data.includes(id)) return false;
+      save('finds', [...data, id], readable);
+      return true;
+    },
     loadJourney: () => loadRoutes().data,
     submitLevel(id, route, value) {
       const next = record(value);
